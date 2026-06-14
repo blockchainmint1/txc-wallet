@@ -63,6 +63,7 @@ import { loadLabels, saveLabel } from "@/lib/txc/labels";
 import { useContacts, upsertContact, getContact, type Contact } from "@/lib/txc/contacts";
 import { ContactsDialog } from "@/components/wallet/ContactsDialog";
 import { SettingsDialog } from "@/components/wallet/SettingsDialog";
+import { TokenList } from "@/components/wallet/tokens/TokenList";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 
@@ -1570,6 +1571,7 @@ function AccountPanel({
         )}
       </Card>
 
+      <TokenSection address={account.address} />
 
       <Tabs defaultValue="receive">
         <TabsList className="grid w-full grid-cols-4">
