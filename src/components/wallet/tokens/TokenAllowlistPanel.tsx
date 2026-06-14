@@ -14,6 +14,7 @@ import {
   addToAllowlist,
   removeFromAllowlist,
   getProperty,
+  lookupProperty,
   tokenLabel,
   BUILTIN_ALLOWLIST,
   type TokenVisibility,
