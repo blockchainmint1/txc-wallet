@@ -30,7 +30,7 @@ export function TokenAllowlistPanel() {
     let cancelled = false;
     (async () => {
       const entries = await Promise.all(
-        vis.allowlist.map(async (id) => [id, await getProperty(id)] as const),
+        vis.allowlist.map(async (id) => [id, (await lookupProperty(id)).property] as const),
       );
       if (cancelled) return;
       setMeta(Object.fromEntries(entries));
