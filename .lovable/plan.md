@@ -1,84 +1,92 @@
 ## Goal
 
-Harden the irreversible parts of the migration so a user can't accidentally lose funds by clicking through too fast. The on-chain sweep is the single point of no return — everything else stays safely additive.
+Bring Omni Layer tokens into the wallet: every account shows its token balances inline with TXC, can send/receive any token, and — for managed tokens the user issued — can mint (grant) and burn (revoke) from the wallet itself. Token *creation* stays in the dedicated creator app.
 
-## What's already safe (no changes needed)
+Mainnet (ecosystem 1) only. All infra is already there: `src/lib/txc/omni.ts` builds the Class‑C payloads, `src/lib/omni.functions.ts` proxies the RPC.
 
-- New vault is saved under a different localStorage key (`txc-wallet-vault-v1`) than legacy data (`private-key`, `wallet-list`). Creating the new vault never overwrites the old blob.
-- Migration flow has no auto-wipe path. Legacy data persists indefinitely unless the user explicitly destroys it.
-- The post-migration vault contains **both** the new HD mnemonic AND every imported legacy WIF as a regular account. Nothing is thrown away.
+## What you'll see in the wallet
 
-## Changes — `src/components/wallet/MigrationScreen.tsx`
+**Per‑account balance list (inline)**
+Each account now shows TXC at top, then any tokens it holds underneath, e.g.
 
-### 1. Round-trip verify the vault before showing the seed (Step 2 → Step 3)
+```text
+Account 1                              $123.45
+  TXC               12.34567890
+  USDT-O   #31      1,000.00
+  TEXAS    #2147    42
+  + 3 hidden tokens  ▸
+```
 
-In `createVault`, after `saveVault(blob)` and the backup download:
-- Re-load the blob from localStorage.
-- Decrypt it with the just-entered passphrase.
-- Re-derive the first SegWit address from the decrypted mnemonic.
-- Assert it matches the `first.address` we generated in memory.
+A small **filter toggle** at the top of the accounts section flips between:
+- **Curated** (default) — TXC + known/allowlisted tokens + tokens you own
+- **All** — every token with a non‑zero balance, including unknowns
 
-If anything fails → throw, leave the user on Step 2 with a toast, never advance. This catches a corrupted save, a wrong passphrase, or library breakage before any irreversible action.
+Curated/allowlist + per‑account hidden list lives in `localStorage` (`txc.token.visibility`), seeded with a built‑in allowlist (TXC native, plus a handful of known property IDs we hardcode — easy to extend later).
 
-### 2. Word-confirmation challenge in Step 3
+**Send sheet** — gets a token picker at top (TXC default). Picking a token rebuilds the tx as Class C: dust → recipient, OP_RETURN omni payload, change → sender. Fee shown in TXC sats. Amount validated against the chosen token's divisibility.
 
-Replace the "I've saved it" checkbox with a typed-back challenge:
-- Pick 3 random word indices (e.g. 2, 7, 11) at the moment the user clicks "I've written it down, verify".
-- Show 3 inputs labeled "Word #2", "Word #7", "Word #11".
-- "Continue to sweep" enables only when all 3 match (case-insensitive, trimmed).
-- A "Show phrase again" link reveals the words and resets the challenge if they got stuck (no penalty — we want them to confirm, not gotcha them).
+**Receive sheet** — unchanged address QR, but with a "Receiving as: TXC ▾" picker that just changes the displayed label/units (the address is the same). Helps avoid confusion when sharing.
 
-Keep the download + copy buttons. The challenge is the gate, not the only path to memorize.
+**Token detail sheet** (tap a token row) — balance, property metadata (name/issuer/divisible/managed), recent txs filtered to that property, Send button, and — if the connected account is the issuer of a managed property — **Mint** and **Burn** actions.
 
-### 3. Sweep review screen (Step 4) — never auto-broadcast
+**Mint / Burn** — simple forms: amount + optional memo. Builds type 55 / type 56, signs, broadcasts. Confirmation sheet shows new total supply preview.
 
-Step 4 is split into two sub-stages:
+## Files to add
 
-**4a. Review (default on landing):**
-- Auto-fetch UTXOs + fee rate on mount (read-only, safe to auto-run).
-- Display:
-  - Source: N addresses, total `<X> TXC` confirmed
-  - Destination: full new SegWit address, copy-able
-  - Fee: `<sats> sat` at `<rate> sat/vB`
-  - Net amount the destination will receive: `<X - fee> TXC`
-- Typed confirmation field: user must type the **last 6 characters of the destination address** to enable the broadcast button. This forces them to look at the destination one more time.
-- Buttons: `Broadcast sweep` (disabled until challenge passes) + `Refresh UTXOs/fees`.
-- If `nothingToSweep` → skip 4a entirely, show the "no funds, continue to wallet" notice as today.
+- `src/lib/txc/tokens.ts` — pure helpers: visibility model, allowlist, format/parse helpers wrapping `formatOmniAmount` / `toOmniUnits`, "is issuer of" check.
+- `src/lib/txc/token-send.ts` — builds a Class‑C send tx using existing `buildAndSignWithOutputs` + `buildOmniSimpleSendScript`. Same for mint/burn (`buildOmniGrantScript`, `buildOmniRevokeScript`).
+- `src/components/wallet/tokens/TokenList.tsx` — inline rows under an account.
+- `src/components/wallet/tokens/TokenDetailSheet.tsx` — detail + Send/Mint/Burn entry points.
+- `src/components/wallet/tokens/MintBurnDialog.tsx` — mint/burn form.
+- `src/components/wallet/tokens/TokenPicker.tsx` — used inside the Send sheet.
+- `src/lib/omni-tokens.functions.ts` — small server‑fn layer that batches `omniGetAllBalances` for many addresses (so a 4‑account wallet doesn't fire 4× RPC roundtrips from the client).
 
-**4b. Broadcasting / result:**
-- Builds + signs + broadcasts on explicit button click only.
-- Shows spinner during broadcast.
-- On success → tx receipt block (txid, amount, fee, explorer link, "Continue to wallet").
-- On failure → error + retry button (loops back to 4a so they can re-confirm + re-broadcast).
+## Files to change
 
-### 4. Migration receipt breadcrumb
+- `src/components/wallet/Wallet.tsx`
+  - account row → render `<TokenList account={…} filter={curatedOrAll} />` under TXC.
+  - send sheet → wrap amount/recipient with `<TokenPicker>`; if non‑TXC, route through `token-send.ts`.
+  - tx history row → if the tx has an Omni payload, badge it with the token name/amount (uses existing `parseOmniScriptHex`).
+- `src/components/wallet/SettingsDialog.tsx`
+  - new "Tokens" section: edit the curated allowlist (add/remove property IDs), reset to defaults, and a per‑account "hide spam" list.
 
-After a successful broadcast, write `localStorage["txc-migration-receipt"]` with:
-```json
+## Discovery & refresh
+
+- On wallet refresh, for each account: call `omniGetAllBalances(address)`. Cache results in React state alongside the existing TXC balance map.
+- Property metadata (name, divisible, issuer, managed) cached by `propertyid` in a module‑level `Map` to avoid re‑fetching `omniGetProperty` on every render.
+- "Curated" filter shows: native TXC + property IDs in the built‑in allowlist + properties where `issuer === account.address` (so you always see what you own).
+
+## Visibility model
+
+```ts
+// localStorage: txc.token.visibility
 {
-  "txid": "...",
-  "destination": "...",
-  "amountSats": 123,
-  "feeSats": 250,
-  "sourceCount": 4,
-  "completedAt": 1717..."
+  allowlist: number[],          // curated property IDs (default: built-in list)
+  hiddenPerAccount: Record<string /*addr*/, number[]>,
 }
 ```
-Read-only — used later by the wallet UI (out of scope here) so a returning user can see "you migrated on X, sweep tx is Y" instead of nothing.
 
-### 5. Drop the discard escape hatch post-sweep
+Built‑in allowlist starts minimal (TXC native is implicit; we'll add a handful of property IDs you flag as "real" — we can fill these in once you say which ones). Admin/edit UI is in Settings → Tokens.
 
-- Step 1 keeps "Discard old data" (this is the only way for a user who has zero interest in the old wallet to skip the flow).
-- The slim `LegacyMigrationCard` on the unlock screen (vault-already-exists case) keeps it too.
-- Post-migration the legacy localStorage blob is simply left in place forever. It's already encrypted, the keys are also in the new vault, and there's no functional reason to delete it.
+## Mint/Burn safety
 
-## Files
+- Only show the buttons when `property.managedissuance === true` AND `property.issuer === account.address`.
+- Confirmation step shows: property name, amount, new estimated supply, fee, memo.
+- All three (send/mint/burn) reuse the existing password/seed flow — no new auth surface.
 
-- `src/components/wallet/MigrationScreen.tsx` — all of the above. Single file change.
-- Tiny helper: a `pickIndices(n, fromLen)` utility inline in the file. No new modules.
+## Not in this round
 
-## Out of scope
+- Token *creation* (stays in the dedicated creator app — wallet links out).
+- Multi‑sig / co‑issuer flows.
+- Ecosystem 2 (test) — mainnet only.
 
-- Surfacing the migration receipt in the main wallet UI (separate concern).
-- Pre-flight network check via `esplora.tipHeight()` — nice to have, low value, will skip unless you want it.
-- Word-confirmation quiz at normal first-time wallet creation. This plan only touches the migration flow.
+## How we'll roll it out
+
+1. Plumbing: `tokens.ts`, `token-send.ts`, `omni-tokens.functions.ts`, visibility storage.
+2. Read path: `TokenList` inline under each account + curated/all toggle.
+3. Token detail sheet + send through token picker.
+4. Mint/burn forms gated on issuer/managed.
+5. Settings → Tokens admin UI.
+6. Tx‑history Omni badge.
+
+Each step ships independently so you can poke at it as it lands.
