@@ -1955,20 +1955,40 @@ function SendPanel({
     <Card>
       <CardContent className="space-y-4 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-md border border-border p-1 text-xs">
-            <button
-              className={`rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              onClick={() => setMode("wizard")}
-            >Wizard</button>
-            <button
-              className={`rounded px-3 py-1 ${mode === "command" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              onClick={() => setMode("command")}
-            ><Terminal className="-mt-0.5 mr-1 inline h-3 w-3" />Command</button>
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-muted-foreground">Asset</Label>
+            <TokenPicker
+              address={account.address}
+              value={token}
+              onChange={(sel) => {
+                setToken(sel);
+                if (sel.kind === "token") {
+                  // Token sends are single-recipient and don't use command mode.
+                  setMode("wizard");
+                  setRecipients((rs) => [rs[0] ?? { address: "", amount: "" }]);
+                }
+              }}
+            />
           </div>
+          {!isToken && (
+            <div className="inline-flex rounded-md border border-border p-1 text-xs">
+              <button
+                className={`rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                onClick={() => setMode("wizard")}
+              >Wizard</button>
+              <button
+                className={`rounded px-3 py-1 ${mode === "command" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                onClick={() => setMode("command")}
+              ><Terminal className="-mt-0.5 mr-1 inline h-3 w-3" />Command</button>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
-            Available: <span className="font-medium text-foreground">{satsToTxc(balance)} TXC</span>
+            {isToken
+              ? <>Fee paid in <span className="font-medium text-foreground">TXC</span></>
+              : <>Available: <span className="font-medium text-foreground">{satsToTxc(balance)} TXC</span></>}
           </p>
         </div>
+
 
         {immatureNote && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
