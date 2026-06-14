@@ -1603,6 +1603,56 @@ function AccountPanel({
   );
 }
 
+function TokenSection({ address }: { address: string }) {
+  const [filter, setFilter] = useState<"curated" | "all">("curated");
+  const [counts, setCounts] = useState<{ visible: number; total: number }>({ visible: 0, total: 0 });
+  const [open, setOpen] = useState(true);
+
+  // Hide the whole section when there are zero tokens at all on this address.
+  // (TokenList itself returns null in that case; we mirror that here so the
+  // header doesn't render either.)
+  if (counts.total === 0 && !open) return null;
+
+  return (
+    <Card>
+      <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 pb-3">
+        <CardTitle className="text-sm">
+          Tokens{" "}
+          <span className="text-xs font-normal text-muted-foreground">
+            {counts.total > 0 ? `(${counts.visible} of ${counts.total})` : ""}
+          </span>
+        </CardTitle>
+        <div className="flex shrink-0 items-center gap-1 rounded-md border border-border p-0.5 text-[11px]">
+          <button
+            type="button"
+            onClick={() => setFilter("curated")}
+            className={`rounded px-2 py-0.5 transition ${filter === "curated" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            Curated
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            className={`rounded px-2 py-0.5 transition ${filter === "all" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"}`}
+          >
+            All
+          </button>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-0">
+        <TokenList
+          address={address}
+          filter={filter}
+          onCountChange={(visible, total) => {
+            setCounts({ visible, total });
+            if (total === 0) setOpen(false);
+          }}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
 function ReceivePanel({ address }: { address: string }) {
   const [qr, setQr] = useState("");
   useEffect(() => {
