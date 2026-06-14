@@ -1756,6 +1756,8 @@ function SendPanel({
   const [busy, setBusy] = useState(false);
   const [scanningIdx, setScanningIdx] = useState<number | null>(null);
   const [confirmedUtxos, setConfirmedUtxos] = useState<Utxo[]>([]);
+  const [token, setToken] = useState<TokenSelection>({ kind: "txc" });
+  const isToken = token.kind === "token";
 
   useEffect(() => {
     esplora.feeRates().then((r) => {
