@@ -64,7 +64,11 @@ import { useContacts, upsertContact, getContact, type Contact } from "@/lib/txc/
 import { ContactsDialog } from "@/components/wallet/ContactsDialog";
 import { SettingsDialog } from "@/components/wallet/SettingsDialog";
 import { TokenList } from "@/components/wallet/tokens/TokenList";
+import { TokenPicker, type TokenSelection } from "@/components/wallet/tokens/TokenPicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { sendToken } from "@/lib/txc/token-send";
+import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
+import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
 
 
 type Stage = "boot" | "migrate" | "unlock" | "create" | "import" | "restore" | "wallet" | "storage-error";
