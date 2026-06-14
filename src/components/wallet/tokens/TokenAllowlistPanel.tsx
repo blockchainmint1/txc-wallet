@@ -56,14 +56,18 @@ export function TokenAllowlistPanel() {
     }
     setBusy(true);
     try {
-      const prop = await getProperty(n);
-      if (!prop) {
-        toast.error(`Property #${n} not found on the network`);
+      const { property, error } = await lookupProperty(n);
+      if (!property) {
+        toast.error(
+          error
+            ? `Couldn't load property #${n}: ${error}`
+            : `Property #${n} not found on the network`,
+        );
         return;
       }
       persist(addToAllowlist(vis, n));
       setPid("");
-      toast.success(`Added ${tokenLabel(prop, n)} to Curated`);
+      toast.success(`Added ${tokenLabel(property, n)} to Curated`);
     } finally {
       setBusy(false);
     }
