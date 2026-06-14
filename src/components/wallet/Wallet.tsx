@@ -64,7 +64,11 @@ import { useContacts, upsertContact, getContact, type Contact } from "@/lib/txc/
 import { ContactsDialog } from "@/components/wallet/ContactsDialog";
 import { SettingsDialog } from "@/components/wallet/SettingsDialog";
 import { TokenList } from "@/components/wallet/tokens/TokenList";
+import { TokenPicker, type TokenSelection } from "@/components/wallet/tokens/TokenPicker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { sendToken } from "@/lib/txc/token-send";
+import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
+import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
 
 
 type Stage = "boot" | "migrate" | "unlock" | "create" | "import" | "restore" | "wallet" | "storage-error";
@@ -1652,13 +1656,22 @@ function TokenSection({ account }: { account: AccountKey }) {
 
 function ReceivePanel({ address }: { address: string }) {
   const [qr, setQr] = useState("");
+  const [token, setToken] = useState<TokenSelection>({ kind: "txc" });
   useEffect(() => {
     QRCode.toDataURL(address, { width: 256, margin: 1 }).then(setQr);
   }, [address]);
 
+  const tokenName = token.kind === "token"
+    ? omniTokenLabel(token.property, token.propertyId)
+    : "TXC";
+
   return (
     <Card>
       <CardContent className="flex flex-col items-center gap-4 pt-6">
+        <div className="flex w-full items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">Receiving as</span>
+          <TokenPicker address={address} value={token} onChange={setToken} variant="label" />
+        </div>
         {qr ? (
           <img src={qr} alt="address QR" className="rounded-md border border-border" width={256} height={256} />
         ) : (
@@ -1667,6 +1680,11 @@ function ReceivePanel({ address }: { address: string }) {
         <div className="w-full break-all rounded-md bg-muted/40 p-3 text-center font-mono text-xs sm:text-sm">
           {address}
         </div>
+        {token.kind === "token" && (
+          <p className="-mt-2 text-center text-[11px] text-muted-foreground">
+            Same TXC address — senders pick <span className="font-medium text-foreground">{tokenName}</span> (#{token.propertyId}) on their end.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -1752,6 +1770,8 @@ function SendPanel({
   const [busy, setBusy] = useState(false);
   const [scanningIdx, setScanningIdx] = useState<number | null>(null);
   const [confirmedUtxos, setConfirmedUtxos] = useState<Utxo[]>([]);
+  const [token, setToken] = useState<TokenSelection>({ kind: "txc" });
+  const isToken = token.kind === "token";
 
   useEffect(() => {
     esplora.feeRates().then((r) => {
@@ -1810,6 +1830,38 @@ function SendPanel({
   const send = async () => {
     setBusy(true);
     try {
+      if (token.kind === "token") {
+        const r = recipients[0];
+        if (!r?.address.trim() || !r?.amount.trim()) {
+          throw new Error("Recipient address and amount are required");
+        }
+        const ok = await validateTxcAddress(r.address.trim());
+        if (!ok) throw new Error(`Invalid address: ${r.address}`);
+        const label = omniTokenLabel(token.property, token.propertyId);
+        if (!confirm(
+          `Send ${r.amount} ${label} (#${token.propertyId})\nto ${r.address.trim()}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
+        )) {
+          return;
+        }
+        const result = await sendToken({
+          account,
+          propertyId: token.propertyId,
+          divisible: token.divisible,
+          amount: r.amount,
+          to: r.address.trim(),
+          feeRate,
+        });
+        toast.success(`${label} sent`, {
+          description: result.txid,
+          action: {
+            label: "View",
+            onClick: () => window.open(TXC_EXPLORER_TX(result.txid), "_blank"),
+          },
+        });
+        setRecipients([{ address: "", amount: "" }]);
+        onSent();
+        return;
+      }
       const outputs = await buildOutputs();
       if (outputs.length === 0) throw new Error("No recipients");
 
@@ -1917,20 +1969,40 @@ function SendPanel({
     <Card>
       <CardContent className="space-y-4 pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-md border border-border p-1 text-xs">
-            <button
-              className={`rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              onClick={() => setMode("wizard")}
-            >Wizard</button>
-            <button
-              className={`rounded px-3 py-1 ${mode === "command" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-              onClick={() => setMode("command")}
-            ><Terminal className="-mt-0.5 mr-1 inline h-3 w-3" />Command</button>
+          <div className="flex items-center gap-2">
+            <Label className="text-xs text-muted-foreground">Asset</Label>
+            <TokenPicker
+              address={account.address}
+              value={token}
+              onChange={(sel) => {
+                setToken(sel);
+                if (sel.kind === "token") {
+                  // Token sends are single-recipient and don't use command mode.
+                  setMode("wizard");
+                  setRecipients((rs) => [rs[0] ?? { address: "", amount: "" }]);
+                }
+              }}
+            />
           </div>
+          {!isToken && (
+            <div className="inline-flex rounded-md border border-border p-1 text-xs">
+              <button
+                className={`rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                onClick={() => setMode("wizard")}
+              >Wizard</button>
+              <button
+                className={`rounded px-3 py-1 ${mode === "command" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                onClick={() => setMode("command")}
+              ><Terminal className="-mt-0.5 mr-1 inline h-3 w-3" />Command</button>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
-            Available: <span className="font-medium text-foreground">{satsToTxc(balance)} TXC</span>
+            {isToken
+              ? <>Fee paid in <span className="font-medium text-foreground">TXC</span></>
+              : <>Available: <span className="font-medium text-foreground">{satsToTxc(balance)} TXC</span></>}
           </p>
         </div>
+
 
         {immatureNote && (
           <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
@@ -1999,10 +2071,10 @@ function SendPanel({
                   <Input
                     value={r.amount}
                     onChange={(e) => updateRecipient(i, { amount: e.target.value })}
-                    placeholder="0.0 TXC"
+                    placeholder={isToken ? `0.0 ${omniTokenLabel(token.kind === "token" ? token.property : null, token.kind === "token" ? token.propertyId : 0)}` : "0.0 TXC"}
                     inputMode="decimal"
                   />
-                  {i === recipients.length - 1 && (
+                  {!isToken && i === recipients.length - 1 && (
                     <Button
                       type="button"
                       variant="outline"
@@ -2024,16 +2096,19 @@ function SendPanel({
                 </div>
               </div>
             ))}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setRecipients((rs) => [...rs, { address: "", amount: "" }])}
-              className="w-full"
-            >
-              <Plus className="mr-1 h-4 w-4" /> Add recipient
-            </Button>
+            {!isToken && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setRecipients((rs) => [...rs, { address: "", amount: "" }])}
+                className="w-full"
+              >
+                <Plus className="mr-1 h-4 w-4" /> Add recipient
+              </Button>
+            )}
           </div>
         )}
+
 
         {mode === "command" && (
           <div className="space-y-2">
@@ -2212,6 +2287,29 @@ function HistoryList({
     for (const c of contacts) m.set(c.address, c.label);
     return m;
   }, [contacts]);
+  const [metaNonce, setMetaNonce] = useState(0);
+
+  // Kick off property metadata lookups for any Omni tx whose property we
+  // haven't cached yet; bump nonce on resolution so rows re-render with
+  // the proper token name.
+  useEffect(() => {
+    if (!txs) return;
+    const seen = new Set<number>();
+    for (const tx of txs) {
+      for (const v of tx.vout) {
+        if (typeof v.scriptpubkey !== "string") continue;
+        const payload = parseOmniScriptHex(v.scriptpubkey);
+        if (!payload) continue;
+        const pid = "propertyid" in payload ? payload.propertyid : null;
+        if (pid == null || seen.has(pid)) continue;
+        seen.add(pid);
+        if (getCachedProperty(pid) === undefined) {
+          lookupProperty(pid).then(() => setMetaNonce((n) => n + 1));
+        }
+      }
+    }
+  }, [txs]);
+
 
   if (!txs) {
     return (
@@ -2250,11 +2348,27 @@ function HistoryList({
           : undefined;
         const cpIsOwn = counterparty ? ownLabelByAddress.has(counterparty) : false;
 
-        const isOmni = tx.vout.some(
-          (v) => typeof v.scriptpubkey === "string"
-            && v.scriptpubkey.startsWith("6a")
-            && v.scriptpubkey.toLowerCase().includes("6f6d6e69"),
-        );
+        let omniBadge: { text: string; title?: string } | null = null;
+        for (const v of tx.vout) {
+          if (typeof v.scriptpubkey !== "string") continue;
+          const payload = parseOmniScriptHex(v.scriptpubkey);
+          if (!payload) continue;
+          if (payload.kind === "simple_send" || payload.kind === "grant" || payload.kind === "revoke") {
+            const prop = getCachedProperty(payload.propertyid) ?? null;
+            const name = omniTokenLabel(prop, payload.propertyid);
+            const amt = formatOmniAmount(payload.amount, prop?.divisible ?? true);
+            const verb = payload.kind === "grant" ? "Minted" : payload.kind === "revoke" ? "Burned" : "Token";
+            omniBadge = {
+              text: payload.kind === "simple_send" ? `${amt} ${name}` : `${verb} ${amt} ${name}`,
+              title: `Property #${payload.propertyid}`,
+            };
+          } else if (payload.kind === "create_fixed" || payload.kind === "create_managed") {
+            omniBadge = { text: `Created ${payload.name || "token"}` };
+          }
+          break;
+        }
+        // Reference nonce so the row re-renders when metadata resolves.
+        void metaNonce;
 
         return (
           <a
@@ -2270,9 +2384,13 @@ function HistoryList({
                   {incoming ? "Received" : "Sent"}
                 </Badge>
                 {!tx.status.confirmed && <Badge variant="outline">Pending</Badge>}
-                {isOmni && (
-                  <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                    Token
+                {omniBadge && (
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                    title={omniBadge.title}
+                  >
+                    {omniBadge.text}
                   </Badge>
                 )}
                 {cpLabel && (
