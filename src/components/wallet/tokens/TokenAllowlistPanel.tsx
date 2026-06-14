@@ -13,7 +13,7 @@ import {
   saveVisibility,
   addToAllowlist,
   removeFromAllowlist,
-  getProperty,
+  lookupProperty,
   tokenLabel,
   BUILTIN_ALLOWLIST,
   type TokenVisibility,
@@ -30,7 +30,7 @@ export function TokenAllowlistPanel() {
     let cancelled = false;
     (async () => {
       const entries = await Promise.all(
-        vis.allowlist.map(async (id) => [id, await getProperty(id)] as const),
+        vis.allowlist.map(async (id) => [id, (await lookupProperty(id)).property] as const),
       );
       if (cancelled) return;
       setMeta(Object.fromEntries(entries));
@@ -55,14 +55,18 @@ export function TokenAllowlistPanel() {
     }
     setBusy(true);
     try {
-      const prop = await getProperty(n);
-      if (!prop) {
-        toast.error(`Property #${n} not found on the network`);
+      const { property, error } = await lookupProperty(n);
+      if (!property) {
+        toast.error(
+          error
+            ? `Couldn't load property #${n}: ${error}`
+            : `Property #${n} not found on the network`,
+        );
         return;
       }
       persist(addToAllowlist(vis, n));
       setPid("");
-      toast.success(`Added ${tokenLabel(prop, n)} to Curated`);
+      toast.success(`Added ${tokenLabel(property, n)} to Curated`);
     } finally {
       setBusy(false);
     }

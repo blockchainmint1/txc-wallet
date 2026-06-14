@@ -79,28 +79,36 @@ export function removeFromAllowlist(v: TokenVisibility, propertyId: number): Tok
 
 // ---------- property metadata cache ----------
 
-const propertyCache = new Map<number, OmniProperty | null>();
-const inflight = new Map<number, Promise<OmniProperty | null>>();
+const propertyCache = new Map<number, OmniProperty>();
+const inflight = new Map<number, Promise<{ property: OmniProperty | null; error: string | null }>>();
 
-export async function getProperty(propertyId: number): Promise<OmniProperty | null> {
-  if (propertyCache.has(propertyId)) return propertyCache.get(propertyId) ?? null;
+export async function lookupProperty(
+  propertyId: number,
+): Promise<{ property: OmniProperty | null; error: string | null }> {
+  const cached = propertyCache.get(propertyId);
+  if (cached) return { property: cached, error: null };
   const existing = inflight.get(propertyId);
   if (existing) return existing;
   const p = (async () => {
     try {
       const res = await omniGetProperty({ data: { propertyId } });
-      const value = res.data ?? null;
-      propertyCache.set(propertyId, value);
-      return value;
-    } catch {
-      propertyCache.set(propertyId, null);
-      return null;
+      if (res.data) {
+        propertyCache.set(propertyId, res.data);
+        return { property: res.data, error: null };
+      }
+      return { property: null, error: res.error ?? null };
+    } catch (e) {
+      return { property: null, error: e instanceof Error ? e.message : String(e) };
     } finally {
       inflight.delete(propertyId);
     }
   })();
   inflight.set(propertyId, p);
   return p;
+}
+
+export async function getProperty(propertyId: number): Promise<OmniProperty | null> {
+  return (await lookupProperty(propertyId)).property;
 }
 
 export function getCachedProperty(propertyId: number): OmniProperty | null | undefined {
