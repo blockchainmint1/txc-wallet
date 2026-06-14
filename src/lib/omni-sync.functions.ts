@@ -10,10 +10,10 @@ import { z } from "zod";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  const url = process.env.OMNI_RPC_URL;
-  const user = process.env.OMNI_RPC_USER;
-  const pass = process.env.OMNI_RPC_PASS;
-  if (!url) throw new Error("OMNI_RPC_URL not configured");
+  const url = process.env.TXC_RPC_ADDRESS;
+  const user = process.env.TXC_RPC_USER;
+  const pass = process.env.TXC_RPC_PASSWORD;
+  if (!url) throw new Error("TXC_RPC_ADDRESS not configured");
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (user && pass) headers.Authorization = "Basic " + btoa(`${user}:${pass}`);
   const r = await fetch(url, {
@@ -100,7 +100,7 @@ export const omniSyncTick = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    if (!process.env.OMNI_RPC_URL) {
+    if (!process.env.TXC_RPC_ADDRESS) {
       return {
         done: true,
         tip: 0,

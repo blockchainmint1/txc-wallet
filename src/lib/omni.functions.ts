@@ -1,5 +1,5 @@
 // Omni Core RPC proxy. Server-only — credentials live in process.env and
-// never reach the browser. When OMNI_RPC_URL is unset every endpoint
+// never reach the browser. When TXC_RPC_ADDRESS is unset every endpoint
 // returns { data, error: "Omni RPC not configured" } so the UI degrades
 // gracefully instead of crashing.
 import { createServerFn } from "@tanstack/react-start";
@@ -24,14 +24,14 @@ function safeError(method: string, e: unknown): string {
 }
 
 function rpcConfigured(): boolean {
-  return !!process.env.OMNI_RPC_URL;
+  return !!process.env.TXC_RPC_ADDRESS;
 }
 
 async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  const url = process.env.OMNI_RPC_URL;
-  const user = process.env.OMNI_RPC_USER;
-  const pass = process.env.OMNI_RPC_PASS;
-  if (!url) throw new Error("OMNI_RPC_URL not configured");
+  const url = process.env.TXC_RPC_ADDRESS;
+  const user = process.env.TXC_RPC_USER;
+  const pass = process.env.TXC_RPC_PASSWORD;
+  if (!url) throw new Error("TXC_RPC_ADDRESS not configured");
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (user && pass) headers.Authorization = "Basic " + btoa(`${user}:${pass}`);
   const r = await fetch(url, {
