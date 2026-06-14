@@ -2,7 +2,7 @@
 // Renders directly under the TXC balance card. Curated/All filter is
 // controlled by the parent.
 import { useEffect, useState } from "react";
-import { Loader2, EyeOff, ExternalLink } from "lucide-react";
+import { Loader2, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
@@ -19,13 +19,13 @@ import {
   type TokenVisibility,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
-import type { OmniProperty } from "@/lib/omni.functions";
-import { TXC_EXPLORER_ADDR } from "@/lib/txc/network";
+import type { AccountKey } from "@/lib/txc/wallet";
+import { TokenDetailSheet } from "./TokenDetailSheet";
 
 type FilterMode = "curated" | "all";
 
 interface Props {
-  address: string;
+  account: AccountKey;
   filter: FilterMode;
   /** Notify parent the account has at least one token (so it can show a tab/badge). */
   onCountChange?: (visible: number, total: number) => void;
