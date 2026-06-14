@@ -13,7 +13,6 @@ import {
   saveVisibility,
   addToAllowlist,
   removeFromAllowlist,
-  getProperty,
   lookupProperty,
   tokenLabel,
   BUILTIN_ALLOWLIST,
