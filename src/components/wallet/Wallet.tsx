@@ -2057,10 +2057,10 @@ function SendPanel({
                   <Input
                     value={r.amount}
                     onChange={(e) => updateRecipient(i, { amount: e.target.value })}
-                    placeholder="0.0 TXC"
+                    placeholder={isToken ? `0.0 ${omniTokenLabel(token.kind === "token" ? token.property : null, token.kind === "token" ? token.propertyId : 0)}` : "0.0 TXC"}
                     inputMode="decimal"
                   />
-                  {i === recipients.length - 1 && (
+                  {!isToken && i === recipients.length - 1 && (
                     <Button
                       type="button"
                       variant="outline"
@@ -2082,16 +2082,19 @@ function SendPanel({
                 </div>
               </div>
             ))}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setRecipients((rs) => [...rs, { address: "", amount: "" }])}
-              className="w-full"
-            >
-              <Plus className="mr-1 h-4 w-4" /> Add recipient
-            </Button>
+            {!isToken && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setRecipients((rs) => [...rs, { address: "", amount: "" }])}
+                className="w-full"
+              >
+                <Plus className="mr-1 h-4 w-4" /> Add recipient
+              </Button>
+            )}
           </div>
         )}
+
 
         {mode === "command" && (
           <div className="space-y-2">
