@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 
 import type { AccountKey } from "@/lib/txc/wallet";
 import { copySensitive } from "@/lib/txc/clipboard";
+import { TokenAllowlistPanel } from "@/components/wallet/tokens/TokenAllowlistPanel";
 
 export function SettingsDialog({
   open,
@@ -29,7 +30,7 @@ export function SettingsDialog({
   onChangePassphrase: (current: string, next: string) => Promise<void>;
   onDownloadBackup: () => void;
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
-  initialTab?: "backup" | "passphrase" | "reveal";
+  initialTab?: "backup" | "passphrase" | "reveal" | "tokens";
   initialAddress?: string;
 }) {
   return (
@@ -43,10 +44,11 @@ export function SettingsDialog({
         </DialogHeader>
 
         <Tabs defaultValue={initialTab ?? "backup"} key={`${open}-${initialTab ?? "backup"}-${initialAddress ?? ""}`}>
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="backup">Backup</TabsTrigger>
             <TabsTrigger value="passphrase">Passphrase</TabsTrigger>
             <TabsTrigger value="reveal">Private key</TabsTrigger>
+            <TabsTrigger value="tokens">Tokens</TabsTrigger>
           </TabsList>
 
           <TabsContent value="backup" className="pt-4">
@@ -61,6 +63,9 @@ export function SettingsDialog({
               onReveal={onRevealWif}
               initialAddress={initialAddress}
             />
+          </TabsContent>
+          <TabsContent value="tokens" className="pt-4 max-h-[60vh] overflow-y-auto">
+            <TokenAllowlistPanel />
           </TabsContent>
         </Tabs>
       </DialogContent>
