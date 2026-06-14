@@ -1571,7 +1571,7 @@ function AccountPanel({
         )}
       </Card>
 
-      <TokenSection address={account.address} />
+      <TokenSection account={account} />
 
       <Tabs defaultValue="receive">
         <TabsList className="grid w-full grid-cols-4">
@@ -1603,14 +1603,11 @@ function AccountPanel({
   );
 }
 
-function TokenSection({ address }: { address: string }) {
+function TokenSection({ account }: { account: AccountKey }) {
   const [filter, setFilter] = useState<"curated" | "all">("curated");
   const [counts, setCounts] = useState<{ visible: number; total: number }>({ visible: 0, total: 0 });
   const [open, setOpen] = useState(true);
 
-  // Hide the whole section when there are zero tokens at all on this address.
-  // (TokenList itself returns null in that case; we mirror that here so the
-  // header doesn't render either.)
   if (counts.total === 0 && !open) return null;
 
   return (
@@ -1641,7 +1638,7 @@ function TokenSection({ address }: { address: string }) {
       </CardHeader>
       <CardContent className="pt-0">
         <TokenList
-          address={address}
+          account={account}
           filter={filter}
           onCountChange={(visible, total) => {
             setCounts({ visible, total });
