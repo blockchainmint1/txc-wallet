@@ -1,6 +1,7 @@
 // Inline list of Omni token balances for a single account.
 // Renders directly under the TXC balance card. Curated/All filter is
-// controlled by the parent.
+// controlled by the parent. Tap a row to open the token detail sheet
+// (Send / Mint / Burn).
 import { useEffect, useState } from "react";
 import { Loader2, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,11 +32,14 @@ interface Props {
   onCountChange?: (visible: number, total: number) => void;
 }
 
-export function TokenList({ address, filter, onCountChange }: Props) {
+export function TokenList({ account, filter, onCountChange }: Props) {
+  const address = account.address;
   const [rows, setRows] = useState<DisplayBalance[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [vis, setVis] = useState<TokenVisibility>(() => loadVisibility());
   const [showHidden, setShowHidden] = useState(false);
+  const [selected, setSelected] = useState<DisplayBalance | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,7 +49,6 @@ export function TokenList({ address, filter, onCountChange }: Props) {
         const res = await omniGetAllBalances({ data: { address } });
         if (cancelled) return;
         const raw = res.data ?? [];
-        // Filter to non-zero rows; resolve property metadata in parallel.
         const filtered = raw.filter((r) => {
           try { return BigInt(r.balance) > 0n; } catch { return false; }
         });
@@ -58,7 +61,6 @@ export function TokenList({ address, filter, onCountChange }: Props) {
           })),
         );
         if (cancelled) return;
-        // Sort: owned/managed first, then by name.
         withMeta.sort((a, b) => {
           const aOwn = a.property?.issuer === address ? 0 : 1;
           const bOwn = b.property?.issuer === address ? 0 : 1;
@@ -77,9 +79,8 @@ export function TokenList({ address, filter, onCountChange }: Props) {
     refresh();
     const t = window.setInterval(refresh, 60_000);
     return () => { cancelled = true; window.clearInterval(t); };
-  }, [address]);
+  }, [address, refreshNonce]);
 
-  // Apply visibility filter
   const allRows = rows ?? [];
   const passesCurated = (r: DisplayBalance) =>
     vis.allowlist.includes(r.propertyId) || r.property?.issuer === address;
@@ -104,7 +105,7 @@ export function TokenList({ address, filter, onCountChange }: Props) {
   }
 
   if (allRows.length === 0) {
-    return null; // nothing to show
+    return null;
   }
 
   return (
@@ -114,6 +115,7 @@ export function TokenList({ address, filter, onCountChange }: Props) {
           key={r.propertyId}
           row={r}
           address={address}
+          onOpen={() => setSelected(r)}
           onHide={() => {
             const next = setHidden(vis, address, r.propertyId, true);
             setVis(next);
@@ -145,6 +147,7 @@ export function TokenList({ address, filter, onCountChange }: Props) {
           row={r}
           address={address}
           muted
+          onOpen={() => setSelected(r)}
           onHide={() => {
             const next = setHidden(vis, address, r.propertyId, false);
             setVis(next);
@@ -154,6 +157,18 @@ export function TokenList({ address, filter, onCountChange }: Props) {
           unhide
         />
       ))}
+
+      {selected && (
+        <TokenDetailSheet
+          open={!!selected}
+          onOpenChange={(o) => { if (!o) setSelected(null); }}
+          account={account}
+          propertyId={selected.propertyId}
+          property={selected.property}
+          balanceRaw={selected.raw}
+          onAfterAction={() => setRefreshNonce((n) => n + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -161,12 +176,14 @@ export function TokenList({ address, filter, onCountChange }: Props) {
 function TokenRow({
   row,
   address,
+  onOpen,
   onHide,
   muted,
   unhide,
 }: {
   row: DisplayBalance;
   address: string;
+  onOpen: () => void;
   onHide: () => void;
   muted?: boolean;
   unhide?: boolean;
@@ -181,50 +198,43 @@ function TokenRow({
         muted ? "opacity-50" : ""
       }`}
     >
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-medium">{name}</span>
-          <span className="shrink-0 text-[10px] text-muted-foreground">#{row.propertyId}</span>
-          {owned && (
-            <Badge variant="outline" className="h-4 border-primary/40 px-1 text-[9px] text-primary">
-              owned
-            </Badge>
-          )}
-          {mintable && (
-            <Badge variant="outline" className="h-4 border-emerald-500/40 px-1 text-[9px] text-emerald-600 dark:text-emerald-400">
-              managed
-            </Badge>
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate font-medium">{name}</span>
+            <span className="shrink-0 text-[10px] text-muted-foreground">#{row.propertyId}</span>
+            {owned && (
+              <Badge variant="outline" className="h-4 border-primary/40 px-1 text-[9px] text-primary">
+                owned
+              </Badge>
+            )}
+            {mintable && (
+              <Badge variant="outline" className="h-4 border-emerald-500/40 px-1 text-[9px] text-emerald-600 dark:text-emerald-400">
+                managed
+              </Badge>
+            )}
+          </div>
+          {row.property?.issuer && !owned && (
+            <div className="truncate text-[10px] text-muted-foreground">
+              by {row.property.issuer.slice(0, 8)}…
+            </div>
           )}
         </div>
-        {row.property?.issuer && !owned && (
-          <div className="truncate text-[10px] text-muted-foreground">
-            by {row.property.issuer.slice(0, 8)}…
-          </div>
-        )}
-      </div>
-      <div className="shrink-0 text-right font-mono text-sm tabular-nums">{amount}</div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 w-7 p-0"
-          title="View property on explorer"
-          asChild
-        >
-          <a href={TXC_EXPLORER_ADDR(address)} target="_blank" rel="noreferrer">
-            <ExternalLink className="h-3 w-3" />
-          </a>
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 w-7 p-0"
-          title={unhide ? "Unhide" : "Hide for this account"}
-          onClick={onHide}
-        >
-          <EyeOff className="h-3 w-3" />
-        </Button>
-      </div>
+        <div className="shrink-0 text-right font-mono text-sm tabular-nums">{amount}</div>
+      </button>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-7 w-7 shrink-0 p-0"
+        title={unhide ? "Unhide" : "Hide for this account"}
+        onClick={(e) => { e.stopPropagation(); onHide(); }}
+      >
+        <EyeOff className="h-3 w-3" />
+      </Button>
     </div>
   );
 }
