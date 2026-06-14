@@ -1571,7 +1571,7 @@ function AccountPanel({
         )}
       </Card>
 
-      <TokenSection address={account.address} />
+      <TokenSection account={account} />
 
       <Tabs defaultValue="receive">
         <TabsList className="grid w-full grid-cols-4">
