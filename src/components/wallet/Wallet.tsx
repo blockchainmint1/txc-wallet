@@ -2287,6 +2287,29 @@ function HistoryList({
     for (const c of contacts) m.set(c.address, c.label);
     return m;
   }, [contacts]);
+  const [metaNonce, setMetaNonce] = useState(0);
+
+  // Kick off property metadata lookups for any Omni tx whose property we
+  // haven't cached yet; bump nonce on resolution so rows re-render with
+  // the proper token name.
+  useEffect(() => {
+    if (!txs) return;
+    const seen = new Set<number>();
+    for (const tx of txs) {
+      for (const v of tx.vout) {
+        if (typeof v.scriptpubkey !== "string") continue;
+        const payload = parseOmniScriptHex(v.scriptpubkey);
+        if (!payload) continue;
+        const pid = "propertyid" in payload ? payload.propertyid : null;
+        if (pid == null || seen.has(pid)) continue;
+        seen.add(pid);
+        if (getCachedProperty(pid) === undefined) {
+          lookupProperty(pid).then(() => setMetaNonce((n) => n + 1));
+        }
+      }
+    }
+  }, [txs]);
+
 
   if (!txs) {
     return (
