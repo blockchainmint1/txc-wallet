@@ -1816,6 +1816,38 @@ function SendPanel({
   const send = async () => {
     setBusy(true);
     try {
+      if (token.kind === "token") {
+        const r = recipients[0];
+        if (!r?.address.trim() || !r?.amount.trim()) {
+          throw new Error("Recipient address and amount are required");
+        }
+        const ok = await validateTxcAddress(r.address.trim());
+        if (!ok) throw new Error(`Invalid address: ${r.address}`);
+        const label = omniTokenLabel(token.property, token.propertyId);
+        if (!confirm(
+          `Send ${r.amount} ${label} (#${token.propertyId})\nto ${r.address.trim()}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
+        )) {
+          return;
+        }
+        const result = await sendToken({
+          account,
+          propertyId: token.propertyId,
+          divisible: token.divisible,
+          amount: r.amount,
+          to: r.address.trim(),
+          feeRate,
+        });
+        toast.success(`${label} sent`, {
+          description: result.txid,
+          action: {
+            label: "View",
+            onClick: () => window.open(TXC_EXPLORER_TX(result.txid), "_blank"),
+          },
+        });
+        setRecipients([{ address: "", amount: "" }]);
+        onSent();
+        return;
+      }
       const outputs = await buildOutputs();
       if (outputs.length === 0) throw new Error("No recipients");
 
