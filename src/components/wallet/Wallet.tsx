@@ -1656,13 +1656,22 @@ function TokenSection({ account }: { account: AccountKey }) {
 
 function ReceivePanel({ address }: { address: string }) {
   const [qr, setQr] = useState("");
+  const [token, setToken] = useState<TokenSelection>({ kind: "txc" });
   useEffect(() => {
     QRCode.toDataURL(address, { width: 256, margin: 1 }).then(setQr);
   }, [address]);
 
+  const tokenName = token.kind === "token"
+    ? omniTokenLabel(token.property, token.propertyId)
+    : "TXC";
+
   return (
     <Card>
       <CardContent className="flex flex-col items-center gap-4 pt-6">
+        <div className="flex w-full items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground">Receiving as</span>
+          <TokenPicker address={address} value={token} onChange={setToken} variant="label" />
+        </div>
         {qr ? (
           <img src={qr} alt="address QR" className="rounded-md border border-border" width={256} height={256} />
         ) : (
@@ -1671,6 +1680,11 @@ function ReceivePanel({ address }: { address: string }) {
         <div className="w-full break-all rounded-md bg-muted/40 p-3 text-center font-mono text-xs sm:text-sm">
           {address}
         </div>
+        {token.kind === "token" && (
+          <p className="-mt-2 text-center text-[11px] text-muted-foreground">
+            Same TXC address — senders pick <span className="font-medium text-foreground">{tokenName}</span> (#{token.propertyId}) on their end.
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
