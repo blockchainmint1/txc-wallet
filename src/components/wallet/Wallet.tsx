@@ -2348,11 +2348,27 @@ function HistoryList({
           : undefined;
         const cpIsOwn = counterparty ? ownLabelByAddress.has(counterparty) : false;
 
-        const isOmni = tx.vout.some(
-          (v) => typeof v.scriptpubkey === "string"
-            && v.scriptpubkey.startsWith("6a")
-            && v.scriptpubkey.toLowerCase().includes("6f6d6e69"),
-        );
+        let omniBadge: { text: string; title?: string } | null = null;
+        for (const v of tx.vout) {
+          if (typeof v.scriptpubkey !== "string") continue;
+          const payload = parseOmniScriptHex(v.scriptpubkey);
+          if (!payload) continue;
+          if (payload.kind === "simple_send" || payload.kind === "grant" || payload.kind === "revoke") {
+            const prop = getCachedProperty(payload.propertyid) ?? null;
+            const name = omniTokenLabel(prop, payload.propertyid);
+            const amt = formatOmniAmount(payload.amount, prop?.divisible ?? true);
+            const verb = payload.kind === "grant" ? "Minted" : payload.kind === "revoke" ? "Burned" : "Token";
+            omniBadge = {
+              text: payload.kind === "simple_send" ? `${amt} ${name}` : `${verb} ${amt} ${name}`,
+              title: `Property #${payload.propertyid}`,
+            };
+          } else if (payload.kind === "create_fixed" || payload.kind === "create_managed") {
+            omniBadge = { text: `Created ${payload.name || "token"}` };
+          }
+          break;
+        }
+        // Reference nonce so the row re-renders when metadata resolves.
+        void metaNonce;
 
         return (
           <a
@@ -2368,9 +2384,13 @@ function HistoryList({
                   {incoming ? "Received" : "Sent"}
                 </Badge>
                 {!tx.status.confirmed && <Badge variant="outline">Pending</Badge>}
-                {isOmni && (
-                  <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
-                    Token
+                {omniBadge && (
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                    title={omniBadge.title}
+                  >
+                    {omniBadge.text}
                   </Badge>
                 )}
                 {cpLabel && (
