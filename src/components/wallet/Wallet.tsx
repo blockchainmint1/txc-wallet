@@ -2250,6 +2250,12 @@ function HistoryList({
           : undefined;
         const cpIsOwn = counterparty ? ownLabelByAddress.has(counterparty) : false;
 
+        const isOmni = tx.vout.some(
+          (v) => typeof v.scriptpubkey === "string"
+            && v.scriptpubkey.startsWith("6a")
+            && v.scriptpubkey.toLowerCase().includes("6f6d6e69"),
+        );
+
         return (
           <a
             key={tx.txid}
@@ -2264,6 +2270,11 @@ function HistoryList({
                   {incoming ? "Received" : "Sent"}
                 </Badge>
                 {!tx.status.confirmed && <Badge variant="outline">Pending</Badge>}
+                {isOmni && (
+                  <Badge variant="outline" className="border-emerald-500/40 text-emerald-600 dark:text-emerald-400">
+                    Token
+                  </Badge>
+                )}
                 {cpLabel && (
                   <span className="truncate text-xs text-muted-foreground">
                     {incoming ? "from" : "to"}{" "}
