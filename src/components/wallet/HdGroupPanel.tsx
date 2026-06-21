@@ -3,11 +3,14 @@
 // Used when the user has the "Show individual HD addresses" toggle OFF
 // (the default). Renders a combined balance, a merged + deduped tx history,
 // a rotating receive address (only advances after the current one receives
-// funds), and a list of the seed's addresses so the user can drill into any
-// one to use the existing per-address send / sign / token flows.
+// funds), a pooled-UTXO send tab that spends across every address in the
+// group in a single tx, an aggregated token list (collapsed per propertyId),
+// and a list of the seed's addresses so the user can drill into any one
+// to use the existing per-address sign / per-address token flows.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
+import { Scanner } from "@yudiel/react-qr-scanner";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -15,19 +18,49 @@ import {
   ExternalLink,
   Loader2,
   RefreshCw,
+  ScanLine,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
-import { esplora, addressBalanceSats, type AddressInfo, type Tx } from "@/lib/txc/esplora";
-import { formatTxc } from "@/lib/txc/units";
+import {
+  esplora,
+  addressBalanceSats,
+  partitionMatureUtxos,
+  type AddressInfo,
+  type Tx,
+  type Utxo,
+} from "@/lib/txc/esplora";
+import { formatTxc, satsToTxc, txcToSats } from "@/lib/txc/units";
 import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
-import { TXC_EXPLORER_ADDR, TXC_EXPLORER_TX } from "@/lib/txc/network";
-import type { AccountKey, AddressType } from "@/lib/txc/wallet";
+import {
+  TXC_DEFAULT_FEE_RATE,
+  TXC_DUST_SATS,
+  TXC_EXPLORER_ADDR,
+  TXC_EXPLORER_TX,
+} from "@/lib/txc/network";
+import {
+  buildAndSignPooled,
+  normalizeTxcAddress,
+  validateTxcAddress,
+  type AccountKey,
+  type AddressType,
+} from "@/lib/txc/wallet";
 import { devError } from "@/lib/txc/log";
+import { omniGetAllBalances } from "@/lib/omni.functions";
+import type { OmniProperty } from "@/lib/omni.functions";
+import {
+  getProperty,
+  formatTokenAmount,
+  tokenLabel as omniTokenLabel,
+} from "@/lib/txc/tokens";
+
 
 export interface HdGroup {
   seedKey: string;
@@ -41,6 +74,14 @@ interface AddrSnapshot {
   balanceSats: number;
   unconfirmedSats: number;
   txCount: number;
+}
+
+interface AggregatedToken {
+  propertyId: number;
+  property: OmniProperty | null;
+  totalRaw: bigint;
+  // Which member addresses hold this token, with their raw balance.
+  holders: { address: string; raw: string }[];
 }
 
 export function HdGroupPanel({
@@ -62,7 +103,6 @@ export function HdGroupPanel({
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      // Parallel address info + tx fetch for every member address.
       const results = await Promise.all(
         group.addresses.map(async (acct) => {
           try {
@@ -97,7 +137,6 @@ export function HdGroupPanel({
         }),
       );
       setSnapshots(results.map((r) => r.snapshot));
-      // Merge + dedupe txs by txid (a tx can touch multiple of our addresses).
       const seen = new Set<string>();
       const merged: Tx[] = [];
       for (const r of results) {
@@ -107,7 +146,6 @@ export function HdGroupPanel({
           merged.push(tx);
         }
       }
-      // Newest first. Mempool (no block_time) at the top.
       merged.sort((a, b) => (b.status.block_time ?? 1e15) - (a.status.block_time ?? 1e15));
       setTxs(merged);
     } catch (e) {
@@ -155,27 +193,14 @@ export function HdGroupPanel({
     return { confirmed, unconfirmed, total: confirmed + unconfirmed };
   }, [snapshots]);
 
-  /**
-   * Receive address = lowest-index external (BIP44 /0/*) address with NO
-   * on-chain activity (chain_stats.tx_count + mempool === 0). When the
-   * current receive address gets funded, the next render advances to the
-   * next unused one automatically — matching the "rotate only after funded"
-   * behavior the user picked.
-   *
-   * Falls back to: highest-index external address (so we always show one).
-   */
   const receiveAddress = useMemo(() => {
-    // "External" addresses in the v1 HD model are the only ones in the
-    // accounts list (the internal /1 branch isn't promoted into accounts yet).
-    // Group them by type so we can show one per script type if the user mixes.
     const byType = new Map<AddressType, AddrSnapshot[]>();
     for (const s of snapshots) {
-      if (s.account.index < 0) continue; // skip WIFs (shouldn't be in HD groups anyway)
+      if (s.account.index < 0) continue;
       const list = byType.get(s.account.type) ?? [];
       list.push(s);
       byType.set(s.account.type, list);
     }
-    // Prefer the user's first-used type (sorted by index ascending).
     const preferType: AddressType = byType.get("segwit")?.length ? "segwit" : "legacy";
     const candidates = (byType.get(preferType) ?? []).sort((a, b) => a.account.index - b.account.index);
     const unused = candidates.find((s) => s.txCount === 0);
@@ -211,7 +236,7 @@ export function HdGroupPanel({
               )}
               {usdRate != null && (
                 <div className="mt-1 text-xs text-muted-foreground">
-                  ≈ {formatUsd(satsToUsd(totals.confirmed, usdRate))}
+                  ≈ {formatUsd(satsToUsd(totals.confirmed, usdRate) ?? 0)}
                 </div>
               )}
             </div>
@@ -222,9 +247,12 @@ export function HdGroupPanel({
         </CardHeader>
       </Card>
 
+      <HdTokens group={group} />
+
       <Tabs defaultValue="receive">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="receive"><ArrowDownLeft className="mr-1 h-3.5 w-3.5" /> Receive</TabsTrigger>
+          <TabsTrigger value="send"><Send className="mr-1 h-3.5 w-3.5" /> Send</TabsTrigger>
           <TabsTrigger value="addresses">Addresses</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
@@ -267,10 +295,20 @@ export function HdGroupPanel({
                 )}
               </div>
               <p className="max-w-sm text-center text-[11px] text-muted-foreground">
-                This address rotates automatically once it receives a payment. To send funds, open the Addresses tab and pick one with a balance.
+                This address rotates automatically once it receives a payment.
               </p>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="send" className="mt-3">
+          <HdSendPanel
+            group={group}
+            pooledBalance={totals.confirmed}
+            receiveAddress={receiveAddress?.address ?? group.addresses[0]?.address ?? ""}
+            onSent={refresh}
+            ownLabelByAddress={ownLabelByAddress}
+          />
         </TabsContent>
 
         <TabsContent value="addresses" className="mt-3">
@@ -312,7 +350,7 @@ export function HdGroupPanel({
                 <p className="px-2 py-3 text-center text-xs text-muted-foreground">No addresses</p>
               )}
               <p className="px-2 pt-2 text-[11px] text-muted-foreground">
-                Pooled-UTXO sending across all of these in one click is coming next. For now, click an address to send/sign from it.
+                Click an address to open it individually (sign messages, send tokens, view per-address details).
               </p>
             </CardContent>
           </Card>
@@ -371,5 +409,381 @@ export function HdGroupPanel({
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/* ─────────────────────────── Pooled-UTXO send ─────────────────────────── */
+
+interface MatureUtxoBag {
+  byAddress: Map<string, Utxo[]>; // mature, confirmed
+  totalMature: number;
+  immatureCount: number;
+  immatureSats: number;
+  minMatureBlocks: number;
+}
+
+async function loadMaturePool(group: HdGroup): Promise<MatureUtxoBag> {
+  const tip = await esplora.tipHeight();
+  const perAddr = await Promise.all(
+    group.addresses.map(async (acct) => {
+      try {
+        const utxos = await esplora.addressUtxosResolved(acct.address);
+        const confirmed = utxos.filter((u) => u.status.confirmed);
+        const { mature, immature } = await partitionMatureUtxos(confirmed, tip);
+        return { address: acct.address, mature, immature };
+      } catch (e) {
+        devError(`HdSend: utxo fetch ${acct.address}`, e);
+        return { address: acct.address, mature: [] as Utxo[], immature: [] as { utxo: Utxo; blocksLeft: number }[] };
+      }
+    }),
+  );
+  const byAddress = new Map<string, Utxo[]>();
+  let totalMature = 0;
+  let immatureCount = 0;
+  let immatureSats = 0;
+  let minMatureBlocks = Infinity;
+  for (const p of perAddr) {
+    if (p.mature.length > 0) byAddress.set(p.address, p.mature);
+    totalMature += p.mature.reduce((s, u) => s + u.value, 0);
+    immatureCount += p.immature.length;
+    immatureSats += p.immature.reduce((s, x) => s + x.utxo.value, 0);
+    for (const x of p.immature) if (x.blocksLeft < minMatureBlocks) minMatureBlocks = x.blocksLeft;
+  }
+  return { byAddress, totalMature, immatureCount, immatureSats, minMatureBlocks };
+}
+
+function HdSendPanel({
+  group,
+  pooledBalance,
+  receiveAddress,
+  onSent,
+  ownLabelByAddress,
+}: {
+  group: HdGroup;
+  pooledBalance: number;
+  receiveAddress: string;
+  onSent: () => void;
+  ownLabelByAddress: Map<string, string>;
+}) {
+  const [to, setTo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [feeRate, setFeeRate] = useState(TXC_DEFAULT_FEE_RATE);
+  const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [pool, setPool] = useState<MatureUtxoBag | null>(null);
+
+  useEffect(() => {
+    esplora.feeRates().then((r) => {
+      setFeeRate(Math.max(r.halfHourFee ?? TXC_DEFAULT_FEE_RATE, 2));
+    }).catch(() => {});
+  }, []);
+
+  const reloadPool = useCallback(async () => {
+    try { setPool(await loadMaturePool(group)); } catch (e) { devError(e); }
+  }, [group]);
+
+  useEffect(() => { reloadPool(); }, [reloadPool]);
+
+  const matchedLabel = to.trim() ? ownLabelByAddress.get(to.trim()) : undefined;
+
+  const setMax = () => {
+    if (!pool) return;
+    // Rough fee: assume all pooled UTXOs spent + 2 outputs.
+    const allUtxoCount = Array.from(pool.byAddress.values()).reduce((s, l) => s + l.length, 0);
+    // Mix of input types — use a conservative segwit-leaning avg of 100 vB.
+    const estVB = 11 + 100 * allUtxoCount + 34 * 2;
+    const estFee = Math.max(estVB * feeRate, 250);
+    const max = Math.max(0, pool.totalMature - estFee);
+    setAmount(satsToTxc(max));
+  };
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const addr = normalizeTxcAddress(to);
+      if (!addr) throw new Error("Recipient address required");
+      const ok = await validateTxcAddress(addr);
+      if (!ok) throw new Error(`Invalid address: ${to}`);
+      if (!amount.trim()) throw new Error("Amount required");
+      const sats = txcToSats(amount);
+      if (sats < TXC_DUST_SATS) throw new Error(`Amount below dust (${satsToTxc(TXC_DUST_SATS)} TXC)`);
+
+      const bag = await loadMaturePool(group);
+      setPool(bag);
+      if (bag.totalMature === 0) {
+        if (bag.immatureSats > 0) {
+          throw new Error(`No spendable UTXOs — ${satsToTxc(bag.immatureSats)} TXC locked in immature coinbase outputs (next matures in ~${bag.minMatureBlocks} block${bag.minMatureBlocks === 1 ? "" : "s"}).`);
+        }
+        throw new Error("No confirmed UTXOs across this HD wallet.");
+      }
+
+      // Flatten + largest-first across the whole pool, tagged with their owning account.
+      const accountByAddr = new Map(group.addresses.map((a) => [a.address, a]));
+      type Tagged = { account: AccountKey; utxo: Utxo };
+      const all: Tagged[] = [];
+      for (const [addrKey, list] of bag.byAddress) {
+        const acct = accountByAddr.get(addrKey);
+        if (!acct) continue;
+        for (const u of list) all.push({ account: acct, utxo: u });
+      }
+      all.sort((a, b) => b.utxo.value - a.utxo.value);
+
+      const selected: Tagged[] = [];
+      let total = 0;
+      let satisfied = false;
+      for (const t of all) {
+        selected.push(t);
+        total += t.utxo.value;
+        // Per-input vbytes by type for an accurate fee est.
+        const inputVB = selected.reduce((s, x) => s + (x.account.type === "segwit" ? 68 : 148), 0);
+        const estFee = (11 + inputVB + 34 * 2) * feeRate;
+        if (total >= sats + estFee) { satisfied = true; break; }
+      }
+      if (!satisfied) {
+        const inputVB = selected.reduce((s, x) => s + (x.account.type === "segwit" ? 68 : 148), 0);
+        const estFee = (11 + inputVB + 34 * 2) * feeRate;
+        const shortBy = sats + estFee - total;
+        throw new Error(`Insufficient pooled funds after fees — short by ~${satsToTxc(shortBy)} TXC. Pool: ${satsToTxc(bag.totalMature)} TXC across ${all.length} UTXO(s).`);
+      }
+
+      // Group selected UTXOs by their owning account so signing is per-account.
+      const inputsByAcct = new Map<string, { account: AccountKey; utxos: { txid: string; vout: number; value: number }[] }>();
+      for (const t of selected) {
+        const key = t.account.address;
+        const entry = inputsByAcct.get(key) ?? { account: t.account, utxos: [] };
+        entry.utxos.push({ txid: t.utxo.txid, vout: t.utxo.vout, value: t.utxo.value });
+        inputsByAcct.set(key, entry);
+      }
+      const inputs = Array.from(inputsByAcct.values());
+
+      const { hex, feeSats } = await buildAndSignPooled({
+        inputs,
+        outputs: [{ address: addr, amountSats: sats }],
+        changeAddress: receiveAddress,
+        feeRate,
+      });
+
+      const addrCount = inputs.length;
+      const utxoCount = selected.length;
+      if (!confirm(
+        `Send ${satsToTxc(sats)} TXC\nto ${addr}${matchedLabel ? ` (${matchedLabel})` : ""}\n\n` +
+        `Spending ${utxoCount} UTXO${utxoCount > 1 ? "s" : ""} from ${addrCount} address${addrCount > 1 ? "es" : ""}.\n` +
+        `Network fee: ${satsToTxc(feeSats)} TXC (${feeRate} sat/vB)\n` +
+        `Change → ${receiveAddress}\n\nProceed?`,
+      )) {
+        return;
+      }
+      const txid = await esplora.broadcast(hex);
+      toast.success("Broadcasted", {
+        description: txid,
+        action: { label: "View", onClick: () => window.open(TXC_EXPLORER_TX(txid), "_blank") },
+      });
+      setTo("");
+      setAmount("");
+      onSent();
+      reloadPool();
+    } catch (e) {
+      devError(e);
+      toast.error(e instanceof Error ? e.message : "Send failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 pt-6">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground">Spendable pool</span>
+          <span className="font-medium">
+            {pool ? `${satsToTxc(pool.totalMature)} TXC` : `${satsToTxc(pooledBalance)} TXC`}
+            {pool && pool.byAddress.size > 0 && (
+              <span className="ml-1 text-muted-foreground">
+                · {Array.from(pool.byAddress.values()).reduce((s, l) => s + l.length, 0)} UTXO across {pool.byAddress.size} addr
+              </span>
+            )}
+          </span>
+        </div>
+
+        {pool && pool.immatureCount > 0 && (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+            {satsToTxc(pool.immatureSats)} TXC locked in {pool.immatureCount} immature coinbase output{pool.immatureCount > 1 ? "s" : ""} (next matures in ~{pool.minMatureBlocks} block{pool.minMatureBlocks === 1 ? "" : "s"}).
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">Recipient</Label>
+            {matchedLabel && <Badge variant="secondary" className="text-[10px]">{matchedLabel}</Badge>}
+          </div>
+          <div className="flex gap-2">
+            <Input
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              placeholder="T… or txc1q…"
+              className="font-mono text-xs sm:text-sm"
+            />
+            <Button variant="outline" size="icon" onClick={() => setScanning((s) => !s)}>
+              <ScanLine className="h-4 w-4" />
+            </Button>
+          </div>
+          {scanning && (
+            <div className="overflow-hidden rounded-md border border-border">
+              <Scanner
+                onScan={(results) => {
+                  const text = results[0]?.rawValue;
+                  if (!text) return;
+                  // Reuse the bare-address case; BIP21 parsing happens in the
+                  // single-address SendPanel — for the pooled send keep it simple.
+                  const match = text.match(/^(?:texitcoin|txc):([^?]+)/i);
+                  const addr = (match ? match[1] : text).trim();
+                  setTo(addr);
+                  setScanning(false);
+                }}
+                onError={() => setScanning(false)}
+                constraints={{ facingMode: "environment" }}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <Label className="text-xs">Amount (TXC)</Label>
+          <div className="flex gap-2">
+            <Input
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0.0"
+              inputMode="decimal"
+            />
+            <Button type="button" variant="outline" onClick={setMax} disabled={!pool || pool.totalMature === 0}>
+              Max
+            </Button>
+          </div>
+        </div>
+
+        <div>
+          <Label htmlFor="hd-fee" className="text-xs">Fee rate (sat/vB)</Label>
+          <Input
+            id="hd-fee"
+            type="number"
+            min={1}
+            value={feeRate}
+            onChange={(e) => setFeeRate(Math.max(1, Number(e.target.value) || 1))}
+          />
+        </div>
+
+        <Button className="w-full" onClick={send} disabled={busy}>
+          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Send className="mr-2 h-4 w-4" /> Send from HD wallet
+        </Button>
+        <p className="text-center text-[11px] text-muted-foreground">
+          Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* ─────────────────────────── Aggregated tokens ─────────────────────────── */
+
+function HdTokens({ group }: { group: HdGroup }) {
+  const [rows, setRows] = useState<AggregatedToken[] | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const perAddr = await Promise.all(
+          group.addresses.map(async (acct) => {
+            try {
+              const res = await omniGetAllBalances({ data: { address: acct.address } });
+              return { address: acct.address, balances: res.data ?? [] };
+            } catch {
+              return { address: acct.address, balances: [] as { propertyid: number; balance: string; reserved: string }[] };
+            }
+          }),
+        );
+        if (cancelled) return;
+        const agg = new Map<number, AggregatedToken>();
+        for (const p of perAddr) {
+          for (const b of p.balances) {
+            let raw: bigint;
+            try { raw = BigInt(b.balance); } catch { continue; }
+            if (raw <= 0n) continue;
+            const cur = agg.get(b.propertyid);
+            if (cur) {
+              cur.totalRaw += raw;
+              cur.holders.push({ address: p.address, raw: b.balance });
+            } else {
+              agg.set(b.propertyid, {
+                propertyId: b.propertyid,
+                property: null,
+                totalRaw: raw,
+                holders: [{ address: p.address, raw: b.balance }],
+              });
+            }
+          }
+        }
+        // Resolve metadata in parallel.
+        const list = Array.from(agg.values());
+        await Promise.all(list.map(async (r) => {
+          r.property = await getProperty(r.propertyId).catch(() => null);
+        }));
+        list.sort((a, b) => omniTokenLabel(a.property, a.propertyId).localeCompare(
+          omniTokenLabel(b.property, b.propertyId),
+        ));
+        if (!cancelled) setRows(list);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [group.addresses]);
+
+  if (loading && !rows) return null;
+  if (!rows || rows.length === 0) return null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-sm">
+          Tokens <span className="text-xs font-normal text-muted-foreground">(pooled · {rows.length})</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1 pt-0">
+        {rows.map((r) => {
+          const name = omniTokenLabel(r.property, r.propertyId);
+          // Build a synthetic raw string for formatTokenAmount.
+          const totalStr = r.totalRaw.toString();
+          const amount = formatTokenAmount(totalStr, r.property);
+          return (
+            <div
+              key={r.propertyId}
+              className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
+              title={r.holders.map((h) => `${h.address.slice(0, 10)}… : ${formatTokenAmount(h.raw, r.property)}`).join("\n")}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="truncate font-medium">{name}</span>
+                  <span className="shrink-0 text-[10px] text-muted-foreground">#{r.propertyId}</span>
+                  {r.holders.length > 1 && (
+                    <Badge variant="outline" className="h-4 px-1 text-[9px]">
+                      {r.holders.length} addrs
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <div className="shrink-0 text-right font-mono text-sm tabular-nums">{amount}</div>
+            </div>
+          );
+        })}
+        <p className="px-1 pt-1 text-[11px] text-muted-foreground">
+          Token sends are per-address. Open the holding address from the Addresses tab to send a token.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
