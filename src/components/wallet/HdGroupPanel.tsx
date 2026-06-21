@@ -145,7 +145,7 @@ export function HdGroupPanel({
 
   useEffect(() => {
     let cancelled = false;
-    fetchTxcPrice().then((p) => { if (!cancelled) setUsdRate(p); }).catch(() => {});
+    fetchTxcPrice().then((p) => { if (!cancelled) setUsdRate(p?.USD ?? null); }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
