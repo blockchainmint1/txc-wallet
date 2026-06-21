@@ -37,6 +37,7 @@ import {
   deriveAccount,
   importWif,
   validateTxcAddress,
+  normalizeTxcAddress,
   buildAndSign,
   buildAndSignSweep,
   signMessage,
