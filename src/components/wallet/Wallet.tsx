@@ -1818,12 +1818,12 @@ function SendPanel({
 
   const buildOutputs = async (): Promise<{ address: string; amountSats: number }[]> => {
     if (mode === "command") {
-      return parseCommand(command);
+      return parseCommand(command).map((o) => ({ ...o, address: normalizeTxcAddress(o.address) }));
     }
     const out: { address: string; amountSats: number }[] = [];
     for (const r of recipients) {
       if (!r.address.trim() || !r.amount.trim()) throw new Error("Fill all recipient rows");
-      out.push({ address: r.address.trim(), amountSats: txcToSats(r.amount) });
+      out.push({ address: normalizeTxcAddress(r.address), amountSats: txcToSats(r.amount) });
     }
     return out;
   };
