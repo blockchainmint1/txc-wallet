@@ -2171,10 +2171,28 @@ function SendPanel({
                     <Scanner
                       onScan={(results) => {
                         const text = results[0]?.rawValue;
-                        if (text) {
-                          updateRecipient(i, { address: text.replace(/^texitcoin:/i, "").split("?")[0] });
+                        if (!text) return;
+                        const parsed = parsePaymentUri(text);
+                        if (parsed.wrongChain) {
+                          toast.error(`This QR is for ${parsed.wrongChain.toUpperCase()}, not TEXITcoin. Scan cancelled.`);
                           setScanningIdx(null);
+                          return;
                         }
+                        if (!parsed.address) {
+                          toast.error("No address found in QR code");
+                          setScanningIdx(null);
+                          return;
+                        }
+                        const patch: Partial<Recipient> = { address: parsed.address };
+                        if (parsed.amount && !isToken) patch.amount = parsed.amount;
+                        updateRecipient(i, patch);
+                        if (parsed.amount && isToken) {
+                          toast.message("Amount in QR ignored for token sends — enter token amount manually.");
+                        }
+                        if (parsed.label || parsed.message) {
+                          toast.message(parsed.label ? `Payee: ${parsed.label}` : `Memo: ${parsed.message}`);
+                        }
+                        setScanningIdx(null);
                       }}
                       onError={() => setScanningIdx(null)}
                       constraints={{ facingMode: "environment" }}
