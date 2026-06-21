@@ -469,11 +469,12 @@ function HdSendPanel({
   onSent: () => void;
   ownLabelByAddress: Map<string, string>;
 }) {
-  const [to, setTo] = useState("");
-  const [amount, setAmount] = useState("");
+  const [mode, setMode] = useState<"wizard" | "command">("wizard");
+  const [recipients, setRecipients] = useState<RecipientRow[]>([{ address: "", amount: "" }]);
+  const [command, setCommand] = useState("");
   const [feeRate, setFeeRate] = useState(TXC_DEFAULT_FEE_RATE);
   const [busy, setBusy] = useState(false);
-  const [scanning, setScanning] = useState(false);
+  const [scanningIdx, setScanningIdx] = useState<number | null>(null);
   const [pool, setPool] = useState<MatureUtxoBag | null>(null);
 
   useEffect(() => {
@@ -488,30 +489,57 @@ function HdSendPanel({
 
   useEffect(() => { reloadPool(); }, [reloadPool]);
 
-  const matchedLabel = to.trim() ? ownLabelByAddress.get(to.trim()) : undefined;
+  const updateRecipient = (i: number, patch: Partial<RecipientRow>) => {
+    setRecipients((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  };
+  const addRecipient = () => setRecipients((rs) => [...rs, { address: "", amount: "" }]);
+  const removeRecipient = (i: number) => setRecipients((rs) => rs.filter((_, idx) => idx !== i));
 
-  const setMax = () => {
+  const setMaxFor = (i: number) => {
     if (!pool) return;
-    // Rough fee: assume all pooled UTXOs spent + 2 outputs.
     const allUtxoCount = Array.from(pool.byAddress.values()).reduce((s, l) => s + l.length, 0);
-    // Mix of input types — use a conservative segwit-leaning avg of 100 vB.
-    const estVB = 11 + 100 * allUtxoCount + 34 * 2;
+    // Subtract other recipients' amounts so "Max" on row i uses the leftover.
+    const otherSats = recipients.reduce((s, r, idx) => {
+      if (idx === i || !r.amount.trim()) return s;
+      try { return s + txcToSats(r.amount); } catch { return s; }
+    }, 0);
+    const estVB = 11 + 100 * allUtxoCount + 34 * (recipients.length + 1);
     const estFee = Math.max(estVB * feeRate, 250);
-    const max = Math.max(0, pool.totalMature - estFee);
-    setAmount(satsToTxc(max));
+    const max = Math.max(0, pool.totalMature - otherSats - estFee);
+    updateRecipient(i, { amount: satsToTxc(max) });
   };
 
   const send = async () => {
     setBusy(true);
     try {
-      const addr = normalizeTxcAddress(to);
-      if (!addr) throw new Error("Recipient address required");
-      const ok = await validateTxcAddress(addr);
-      if (!ok) throw new Error(`Invalid address: ${to}`);
-      if (!amount.trim()) throw new Error("Amount required");
-      const sats = txcToSats(amount);
-      if (sats < TXC_DUST_SATS) throw new Error(`Amount below dust (${satsToTxc(TXC_DUST_SATS)} TXC)`);
+      // 1) Build outputs from current mode.
+      let outputs: { address: string; amountSats: number }[];
+      if (mode === "command") {
+        outputs = parseSendCommand(command).map((o) => ({
+          ...o,
+          address: normalizeTxcAddress(o.address),
+        }));
+      } else {
+        outputs = [];
+        for (const r of recipients) {
+          if (!r.address.trim() || !r.amount.trim()) throw new Error("Fill all recipient rows");
+          const addr = normalizeTxcAddress(r.address);
+          outputs.push({ address: addr, amountSats: txcToSats(r.amount) });
+        }
+      }
+      if (outputs.length === 0) throw new Error("No recipients");
 
+      // 2) Validate addresses + dust.
+      for (const o of outputs) {
+        const ok = await validateTxcAddress(o.address);
+        if (!ok) throw new Error(`Invalid address: ${o.address}`);
+        if (o.amountSats < TXC_DUST_SATS) {
+          throw new Error(`Amount below dust for ${o.address} (${satsToTxc(TXC_DUST_SATS)} TXC)`);
+        }
+      }
+      const totalOut = outputs.reduce((s, o) => s + o.amountSats, 0);
+
+      // 3) Pool UTXOs and pick largest-first.
       const bag = await loadMaturePool(group);
       setPool(bag);
       if (bag.totalMature === 0) {
@@ -521,7 +549,6 @@ function HdSendPanel({
         throw new Error("No confirmed UTXOs across this HD wallet.");
       }
 
-      // Flatten + largest-first across the whole pool, tagged with their owning account.
       const accountByAddr = new Map(group.addresses.map((a) => [a.address, a]));
       type Tagged = { account: AccountKey; utxo: Utxo };
       const all: Tagged[] = [];
@@ -535,22 +562,22 @@ function HdSendPanel({
       const selected: Tagged[] = [];
       let total = 0;
       let satisfied = false;
+      const outCount = outputs.length + 1; // +1 for change
       for (const t of all) {
         selected.push(t);
         total += t.utxo.value;
-        // Per-input vbytes by type for an accurate fee est.
         const inputVB = selected.reduce((s, x) => s + (x.account.type === "segwit" ? 68 : 148), 0);
-        const estFee = (11 + inputVB + 34 * 2) * feeRate;
-        if (total >= sats + estFee) { satisfied = true; break; }
+        const estFee = (11 + inputVB + 34 * outCount) * feeRate;
+        if (total >= totalOut + estFee) { satisfied = true; break; }
       }
       if (!satisfied) {
         const inputVB = selected.reduce((s, x) => s + (x.account.type === "segwit" ? 68 : 148), 0);
-        const estFee = (11 + inputVB + 34 * 2) * feeRate;
-        const shortBy = sats + estFee - total;
+        const estFee = (11 + inputVB + 34 * outCount) * feeRate;
+        const shortBy = totalOut + estFee - total;
         throw new Error(`Insufficient pooled funds after fees — short by ~${satsToTxc(shortBy)} TXC. Pool: ${satsToTxc(bag.totalMature)} TXC across ${all.length} UTXO(s).`);
       }
 
-      // Group selected UTXOs by their owning account so signing is per-account.
+      // 4) Group selected UTXOs by their owning account so signing is per-account.
       const inputsByAcct = new Map<string, { account: AccountKey; utxos: { txid: string; vout: number; value: number }[] }>();
       for (const t of selected) {
         const key = t.account.address;
@@ -562,15 +589,22 @@ function HdSendPanel({
 
       const { hex, feeSats } = await buildAndSignPooled({
         inputs,
-        outputs: [{ address: addr, amountSats: sats }],
+        outputs,
         changeAddress: receiveAddress,
         feeRate,
       });
 
       const addrCount = inputs.length;
       const utxoCount = selected.length;
+      const recipientLines = outputs
+        .map((o) => {
+          const lbl = ownLabelByAddress.get(o.address);
+          return `  ${satsToTxc(o.amountSats)} TXC → ${o.address}${lbl ? ` (${lbl})` : ""}`;
+        })
+        .join("\n");
       if (!confirm(
-        `Send ${satsToTxc(sats)} TXC\nto ${addr}${matchedLabel ? ` (${matchedLabel})` : ""}\n\n` +
+        `Send ${satsToTxc(totalOut)} TXC to ${outputs.length} recipient${outputs.length > 1 ? "s" : ""}:\n` +
+        `${recipientLines}\n\n` +
         `Spending ${utxoCount} UTXO${utxoCount > 1 ? "s" : ""} from ${addrCount} address${addrCount > 1 ? "es" : ""}.\n` +
         `Network fee: ${satsToTxc(feeSats)} TXC (${feeRate} sat/vB)\n` +
         `Change → ${receiveAddress}\n\nProceed?`,
@@ -582,8 +616,8 @@ function HdSendPanel({
         description: txid,
         action: { label: "View", onClick: () => window.open(TXC_EXPLORER_TX(txid), "_blank") },
       });
-      setTo("");
-      setAmount("");
+      setRecipients([{ address: "", amount: "" }]);
+      setCommand("");
       onSent();
       reloadPool();
     } catch (e) {
@@ -615,56 +649,112 @@ function HdSendPanel({
           </div>
         )}
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs">Recipient</Label>
-            {matchedLabel && <Badge variant="secondary" className="text-[10px]">{matchedLabel}</Badge>}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              placeholder="T… or txc1q…"
-              className="font-mono text-xs sm:text-sm"
-            />
-            <Button variant="outline" size="icon" onClick={() => setScanning((s) => !s)}>
-              <ScanLine className="h-4 w-4" />
-            </Button>
-          </div>
-          {scanning && (
-            <div className="overflow-hidden rounded-md border border-border">
-              <Scanner
-                onScan={(results) => {
-                  const text = results[0]?.rawValue;
-                  if (!text) return;
-                  // Reuse the bare-address case; BIP21 parsing happens in the
-                  // single-address SendPanel — for the pooled send keep it simple.
-                  const match = text.match(/^(?:texitcoin|txc):([^?]+)/i);
-                  const addr = (match ? match[1] : text).trim();
-                  setTo(addr);
-                  setScanning(false);
-                }}
-                onError={() => setScanning(false)}
-                constraints={{ facingMode: "environment" }}
-              />
-            </div>
-          )}
+        <div className="flex rounded-md bg-muted p-1 text-xs">
+          <button
+            type="button"
+            className={`flex-1 rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+            onClick={() => setMode("wizard")}
+          >
+            Wizard
+          </button>
+          <button
+            type="button"
+            className={`flex-1 rounded px-3 py-1 ${mode === "command" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+            onClick={() => setMode("command")}
+          >
+            Command
+          </button>
         </div>
 
-        <div className="space-y-2">
-          <Label className="text-xs">Amount (TXC)</Label>
-          <div className="flex gap-2">
-            <Input
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.0"
-              inputMode="decimal"
-            />
-            <Button type="button" variant="outline" onClick={setMax} disabled={!pool || pool.totalMature === 0}>
-              Max
+        {mode === "wizard" && (
+          <div className="space-y-4">
+            {recipients.map((r, i) => {
+              const matchedLabel = r.address.trim() ? ownLabelByAddress.get(r.address.trim()) : undefined;
+              return (
+                <div key={i} className="space-y-2 rounded-md border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs">Recipient {recipients.length > 1 ? i + 1 : ""}</Label>
+                    <div className="flex items-center gap-2">
+                      {matchedLabel && <Badge variant="secondary" className="text-[10px]">{matchedLabel}</Badge>}
+                      {recipients.length > 1 && (
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeRecipient(i)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Input
+                      value={r.address}
+                      onChange={(e) => updateRecipient(i, { address: e.target.value })}
+                      placeholder="T… or txc1q…"
+                      className="font-mono text-xs sm:text-sm"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setScanningIdx(scanningIdx === i ? null : i)}
+                    >
+                      <ScanLine className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  {scanningIdx === i && (
+                    <div className="overflow-hidden rounded-md border border-border">
+                      <Scanner
+                        onScan={(results) => {
+                          const text = results[0]?.rawValue;
+                          if (!text) return;
+                          const match = text.match(/^(?:texitcoin|txc):([^?]+)/i);
+                          const addr = (match ? match[1] : text).trim();
+                          updateRecipient(i, { address: addr });
+                          setScanningIdx(null);
+                        }}
+                        onError={() => setScanningIdx(null)}
+                        constraints={{ facingMode: "environment" }}
+                      />
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Input
+                      value={r.amount}
+                      onChange={(e) => updateRecipient(i, { amount: e.target.value })}
+                      placeholder="0.0"
+                      inputMode="decimal"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setMaxFor(i)}
+                      disabled={!pool || pool.totalMature === 0}
+                    >
+                      Max
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+            <Button type="button" variant="outline" size="sm" onClick={addRecipient} className="w-full">
+              <Plus className="mr-1 h-4 w-4" /> Add recipient
             </Button>
           </div>
-        </div>
+        )}
+
+        {mode === "command" && (
+          <div className="space-y-2">
+            <Label htmlFor="hd-cmd" className="text-xs">Paste command</Label>
+            <Textarea
+              id="hd-cmd"
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              placeholder={`Examples:\n  send T... 1.5\n  T... 1.5 T... 0.25\n  { "T...": 1.5, "txc1q...": 0.25 }`}
+              rows={6}
+              className="font-mono text-xs"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Pairs, multi-line, or JSON. Optional leading <code>send</code> / <code>sendmany</code>.
+            </p>
+          </div>
+        )}
 
         <div>
           <Label htmlFor="hd-fee" className="text-xs">Fee rate (sat/vB)</Label>
