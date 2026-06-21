@@ -1135,9 +1135,17 @@ function WalletScreen({
 
   const orderedAccounts = useMemo(() => applyOrder(accounts, order), [accounts, order]);
 
+  // "Show individual HD addresses" toggle. Off = aggregate HD rows per seed.
+  const [showIndividualHd, setShowIndividualHd] = useState<boolean>(() => loadShowIndividualHd());
+
+  const rowsForList = useMemo(
+    () => buildAggregateRows(orderedAccounts, showIndividualHd),
+    [orderedAccounts, showIndividualHd],
+  );
+
   const visibleAccounts = useMemo(
-    () => (showArchived ? orderedAccounts : orderedAccounts.filter((a) => !archived.has(a.address))),
-    [orderedAccounts, archived, showArchived],
+    () => (showArchived ? rowsForList : rowsForList.filter((a) => !archived.has(a.address))),
+    [rowsForList, archived, showArchived],
   );
   const archivedCount = useMemo(
     () => accounts.reduce((n, a) => n + (archived.has(a.address) ? 1 : 0), 0),
