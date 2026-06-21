@@ -48,7 +48,7 @@ import {
   getAccountWif,
   counterpartAddress,
 } from "@/lib/txc/wallet";
-import { esplora, addressBalanceSats, partitionMatureUtxos, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
+import { esplora, addressBalanceSats, partitionMatureUtxos, COINBASE_MATURITY, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
 import { satsToTxc, txcToSats, formatTxc, satsToTxcShort } from "@/lib/txc/units";
 import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
 import {
