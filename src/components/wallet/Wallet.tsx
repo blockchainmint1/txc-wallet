@@ -35,6 +35,7 @@ import {
   generateMnemonic,
   validateMnemonic,
   deriveAccount,
+  deriveSeedXpubs,
   importWif,
   validateTxcAddress,
   normalizeTxcAddress,
