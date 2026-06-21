@@ -1836,11 +1836,12 @@ function SendPanel({
         if (!r?.address.trim() || !r?.amount.trim()) {
           throw new Error("Recipient address and amount are required");
         }
-        const ok = await validateTxcAddress(r.address.trim());
+        const toAddr = normalizeTxcAddress(r.address);
+        const ok = await validateTxcAddress(toAddr);
         if (!ok) throw new Error(`Invalid address: ${r.address}`);
         const label = omniTokenLabel(token.property, token.propertyId);
         if (!confirm(
-          `Send ${r.amount} ${label} (#${token.propertyId})\nto ${r.address.trim()}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
+          `Send ${r.amount} ${label} (#${token.propertyId})\nto ${toAddr}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
         )) {
           return;
         }
@@ -1849,7 +1850,7 @@ function SendPanel({
           propertyId: token.propertyId,
           divisible: token.divisible,
           amount: r.amount,
-          to: r.address.trim(),
+          to: toAddr,
           feeRate,
         });
         toast.success(`${label} sent`, {
