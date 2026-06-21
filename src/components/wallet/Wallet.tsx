@@ -1345,13 +1345,26 @@ function WalletScreen({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">
-          Accounts ({visibleAccounts.length}
+          {showIndividualHd ? "Addresses" : "Wallets"} ({visibleAccounts.length}
           {archivedCount > 0 && (
             <span className="text-muted-foreground"> · {archivedCount} archived</span>
           )}
           )
         </h2>
       </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          const next = !showIndividualHd;
+          setShowIndividualHd(next);
+          saveShowIndividualHd(next);
+        }}
+        className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-[11px] text-muted-foreground transition hover:border-foreground/30 hover:text-foreground"
+        title={showIndividualHd ? "Group HD seeds into one wallet row each" : "Reveal every derived address as its own row"}
+      >
+        {showIndividualHd ? "Collapse to HD wallets" : "Show individual addresses"}
+      </button>
 
       {archivedCount > 0 && (
         <button
