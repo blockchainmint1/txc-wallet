@@ -35,6 +35,7 @@ import {
   generateMnemonic,
   validateMnemonic,
   deriveAccount,
+  deriveSeedXpubs,
   importWif,
   validateTxcAddress,
   normalizeTxcAddress,
@@ -321,6 +322,33 @@ export function Wallet() {
     }
   };
 
+  // Reveal account-level xpubs for every HD seed in the vault. Xpubs are not
+  // secret in the same sense as the seed, but they expose every address in the
+  // account — gated behind the passphrase so casual screen-sharers can't grab
+  // them. Imported single-key WIFs have no xpub (no derivation tree).
+  const revealXpubs = async (
+    passphrase: string,
+  ): Promise<{ label: string; legacy: string; segwit: string }[]> => {
+    const blob = loadVault();
+    if (!blob) throw new Error("Vault missing");
+    const v = await decryptJson<VaultPayload>(blob, passphrase);
+    try {
+      const out: { label: string; legacy: string; segwit: string }[] = [];
+      if (v.mnemonic) {
+        const x = await deriveSeedXpubs(v.mnemonic);
+        out.push({ label: "Primary seed", ...x });
+      }
+      for (const [i, s] of (v.extraSeeds ?? []).entries()) {
+        const x = await deriveSeedXpubs(s.mnemonic);
+        out.push({ label: s.label || `Seed ${i + 2}`, ...x });
+      }
+      if (out.length === 0) throw new Error("This vault has no HD seeds (only imported keys)");
+      return out;
+    } finally {
+      (v as { mnemonic?: string }).mnemonic = undefined;
+    }
+  };
+
   // Rename an account label (browser-local storage).
   const renameAccount = (address: string, newLabel: string) => {
     saveLabel(address, newLabel);
@@ -409,6 +437,7 @@ export function Wallet() {
             onChangePassphrase={changePassphrase}
             onDownloadBackup={downloadBackup}
             onRevealWif={revealWif}
+            onRevealXpubs={revealXpubs}
             onRenameAccount={renameAccount}
           />
         )}
@@ -884,6 +913,7 @@ function WalletScreen({
   onChangePassphrase,
   onDownloadBackup,
   onRevealWif,
+  onRevealXpubs,
   onRenameAccount,
 }: {
   session: WalletSession;
@@ -893,6 +923,7 @@ function WalletScreen({
   onChangePassphrase: (current: string, next: string) => Promise<void>;
   onDownloadBackup: () => void;
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
+  onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
 }) {
   const { accounts, hasMnemonic } = session;
@@ -912,7 +943,7 @@ function WalletScreen({
   const [sweepOpen, setSweepOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "tokens">("backup");
+  const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "xpub" | "tokens">("backup");
   const [settingsAddress, setSettingsAddress] = useState<string | undefined>(undefined);
   const [renamingAddress, setRenamingAddress] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -1323,6 +1354,7 @@ function WalletScreen({
         onChangePassphrase={onChangePassphrase}
         onDownloadBackup={onDownloadBackup}
         onRevealWif={onRevealWif}
+        onRevealXpubs={onRevealXpubs}
         initialTab={settingsTab}
         initialAddress={settingsAddress}
       />

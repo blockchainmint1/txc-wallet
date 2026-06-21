@@ -219,6 +219,29 @@ export async function deriveAccount(
   };
 }
 
+/**
+ * Derive the BIP32 extended public keys for a seed at the BIP44/BIP84 account
+ * level (`m/44'/coin'/0'` and `m/84'/coin'/0'`). These xpubs can be imported
+ * into watch-only wallets to monitor balances without exposing the seed.
+ *
+ * Note: TXC reuses Bitcoin's BIP32 version bytes (xpub/xprv), so both legacy
+ * and SegWit chains are serialized with the `xpub` prefix. Watch-only tools
+ * may need to be told the script type (P2PKH vs P2WPKH) explicitly.
+ */
+export async function deriveSeedXpubs(
+  mnemonic: string,
+): Promise<{ legacy: string; segwit: string }> {
+  const { BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  const root = BIP32.fromSeed(seed, TXC_NETWORK);
+  // Account-level paths (strip the trailing "/0" external-chain segment).
+  const legacyAccountPath = TXC_DERIVATION_BASE.replace(/\/0$/, "");
+  const segwitAccountPath = TXC_BIP84_BASE.replace(/\/0$/, "");
+  const legacy = root.derivePath(legacyAccountPath).neutered().toBase58();
+  const segwit = root.derivePath(segwitAccountPath).neutered().toBase58();
+  return { legacy, segwit };
+}
+
 export async function importWif(
   wif: string,
   label?: string,
