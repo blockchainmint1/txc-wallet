@@ -220,6 +220,66 @@ export async function deriveAccount(
 }
 
 /**
+ * Derive a single HD address at an arbitrary BIP44 path component:
+ *   m/44'/coin'/0'/{branch}/{index}    (legacy)
+ *   m/84'/coin'/0'/{branch}/{index}    (segwit)
+ *
+ * Branch 0 = external (receive), 1 = internal (change). This is the read-only
+ * counterpart to deriveAccount() — it returns just the address string, not a
+ * signing-capable AccountKey, so it's safe to call in a tight scan loop.
+ */
+export async function deriveHdAddressAt(
+  mnemonic: string,
+  type: AddressType,
+  branch: 0 | 1,
+  index: number,
+): Promise<string> {
+  const { bitcoin, BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  const root = BIP32.fromSeed(seed, TXC_NETWORK);
+  const accountBase = (type === "segwit" ? TXC_BIP84_BASE : TXC_DERIVATION_BASE).replace(/\/0$/, "");
+  const child = root.derivePath(`${accountBase}/${branch}/${index}`);
+  return addressFor(bitcoin, child.publicKey, type);
+}
+
+/**
+ * Like deriveAccount() but explicit about both branch (external/internal) and
+ * index. Returns a signing-capable AccountKey. Used when promoting a
+ * discovered address (e.g. an internal change address holding funds) into a
+ * full account that can spend.
+ */
+export async function deriveHdAccountAt(
+  mnemonic: string,
+  type: AddressType,
+  branch: 0 | 1,
+  index: number,
+  label?: string,
+): Promise<AccountKey> {
+  const { bitcoin, BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  const root = BIP32.fromSeed(seed, TXC_NETWORK);
+  const accountBase = (type === "segwit" ? TXC_BIP84_BASE : TXC_DERIVATION_BASE).replace(/\/0$/, "");
+  const child = root.derivePath(`${accountBase}/${branch}/${index}`);
+  if (!child.privateKey) throw new Error("No private key derived");
+  const pubkey = child.publicKey;
+  const address = addressFor(bitcoin, pubkey, type);
+  const tag = type === "segwit" ? "SegWit" : "Legacy";
+  const branchTag = branch === 1 ? " change" : "";
+  return {
+    index,
+    label: label ?? `${tag}${branchTag} ${index + 1}`,
+    address,
+    type,
+    publicKey: pubkey,
+    getSigner: async () => ({
+      publicKey: pubkey,
+      privateKey: child.privateKey!,
+      sign: (hash) => child.sign(hash),
+    }),
+  };
+}
+
+/**
  * Derive the BIP32 extended public keys for a seed at the BIP44/BIP84 account
  * level (`m/44'/coin'/0'` and `m/84'/coin'/0'`). These xpubs can be imported
  * into watch-only wallets to monitor balances without exposing the seed.

@@ -71,6 +71,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
+import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+
+export interface HdScanSummary {
+  seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+}
 
 
 type Stage = "boot" | "migrate" | "unlock" | "create" | "import" | "restore" | "wallet" | "storage-error";
@@ -364,6 +369,65 @@ export function Wallet() {
     );
   };
 
+  /**
+   * Walk every seed in the vault with BIP44 gap-limit discovery, find any
+   * addresses with on-chain activity that aren't yet in the visible account
+   * list, and bump the vault's derivedCount so they show up.
+   *
+   * Returns a summary that the UI can display (per-seed × per-type results,
+   * including internal/change-branch addresses which can't be spent from yet
+   * but should be reported so the user knows where their funds are).
+   */
+  const scanHd = async (
+    passphrase: string,
+  ): Promise<HdScanSummary> => {
+    const blob = loadVault();
+    if (!blob) throw new Error("Vault missing");
+    const v = await decryptJson<VaultPayload>(blob, passphrase);
+    const seeds: { label: string; mnemonic: string; seedKey: "primary" | number }[] = [];
+    if (v.mnemonic) seeds.push({ label: "Primary seed", mnemonic: v.mnemonic, seedKey: "primary" });
+    (v.extraSeeds ?? []).forEach((s, i) => {
+      seeds.push({ label: s.label || `Seed ${i + 2}`, mnemonic: s.mnemonic, seedKey: i });
+    });
+    if (seeds.length === 0) {
+      (v as { mnemonic?: string }).mnemonic = undefined;
+      throw new Error("No HD seeds in this vault — nothing to scan");
+    }
+    const results: HdScanSummary["seeds"] = [];
+    const updated: VaultPayload = { ...v };
+    for (const s of seeds) {
+      const [legacy, segwit] = await Promise.all([
+        discoverHd(s.mnemonic, "legacy"),
+        discoverHd(s.mnemonic, "segwit"),
+      ]);
+      // Bump derivedCount so previously-unseen external addresses appear as accounts.
+      if (s.seedKey === "primary") {
+        updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
+        updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
+      } else {
+        const arr = [...(updated.extraSeeds ?? [])];
+        const entry = arr[s.seedKey];
+        if (entry) {
+          arr[s.seedKey] = {
+            ...entry,
+            derivedCount: Math.max(entry.derivedCount ?? 0, legacy.externalHighIndex + 1),
+            segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
+          };
+          updated.extraSeeds = arr;
+        }
+      }
+      results.push({ seedLabel: s.label, legacy, segwit });
+    }
+    // Save the bumped counts and re-derive.
+    const newBlob = await encryptJson(updated, passphrase);
+    saveVault(newBlob);
+    const newAccounts = await deriveAllAccounts(updated);
+    (updated as { mnemonic?: string }).mnemonic = undefined;
+    (v as { mnemonic?: string }).mnemonic = undefined;
+    setSession((cur) => (cur ? { ...cur, accounts: newAccounts, derivedCount: updated.derivedCount } : cur));
+    return { seeds: results };
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Toaster richColors position="top-center" />
@@ -439,6 +503,7 @@ export function Wallet() {
             onRevealWif={revealWif}
             onRevealXpubs={revealXpubs}
             onRenameAccount={renameAccount}
+            onScanHd={scanHd}
           />
         )}
       </main>
@@ -915,6 +980,7 @@ function WalletScreen({
   onRevealWif,
   onRevealXpubs,
   onRenameAccount,
+  onScanHd,
 }: {
   session: WalletSession;
   onAddDerived: (passphrase: string, type: AddressType) => Promise<void>;
@@ -925,6 +991,7 @@ function WalletScreen({
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
   onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
+  onScanHd: (passphrase: string) => Promise<HdScanSummary>;
 }) {
   const { accounts, hasMnemonic } = session;
   const [activeIdx, setActiveIdx] = useState(0);
@@ -938,6 +1005,30 @@ function WalletScreen({
   const [impValue, setImpValue] = useState("");
   const [impLabel, setImpLabel] = useState("");
   const [impBusy, setImpBusy] = useState(false);
+
+  // HD scan dialog state.
+  const [hdScanOpen, setHdScanOpen] = useState(false);
+  const [hdScanPass, setHdScanPass] = useState("");
+  const [hdScanBusy, setHdScanBusy] = useState(false);
+  const [hdScanResult, setHdScanResult] = useState<HdScanSummary | null>(null);
+
+  const handleHdScan = async () => {
+    setHdScanBusy(true);
+    try {
+      const summary = await onScanHd(hdScanPass);
+      setHdScanResult(summary);
+      setHdScanPass("");
+      const newCount = summary.seeds.reduce(
+        (n, s) => n + s.legacy.external.length + s.segwit.external.length,
+        0,
+      );
+      toast.success(`Scan complete — found ${newCount} used external address${newCount === 1 ? "" : "es"}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "HD scan failed");
+    } finally {
+      setHdScanBusy(false);
+    }
+  };
 
   const [mobileListOpen, setMobileListOpen] = useState(false);
   const [sweepOpen, setSweepOpen] = useState(false);
@@ -1283,6 +1374,11 @@ function WalletScreen({
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {hasMnemonic && (
+            <Button size="sm" variant="ghost" title="Scan HD addresses — find every address ever used on this seed" onClick={() => { setHdScanResult(null); setHdScanOpen(true); }}>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          )}
           <Button size="sm" variant="ghost" title="Restore & sweep old wallet backup" onClick={() => setSweepOpen(true)}>
             <Download className="h-4 w-4" />
           </Button>
@@ -1358,11 +1454,152 @@ function WalletScreen({
         initialTab={settingsTab}
         initialAddress={settingsAddress}
       />
+      <HdScanDialog
+        open={hdScanOpen}
+        onOpenChange={(o) => { setHdScanOpen(o); if (!o) { setHdScanResult(null); setHdScanPass(""); } }}
+        pass={hdScanPass}
+        setPass={setHdScanPass}
+        busy={hdScanBusy}
+        result={hdScanResult}
+        onRun={handleHdScan}
+      />
     </div>
     </>
   );
 }
 
+
+/* ───────────────────────── HD scan dialog ───────────────────────── */
+
+function HdScanDialog({
+  open,
+  onOpenChange,
+  pass,
+  setPass,
+  busy,
+  result,
+  onRun,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  pass: string;
+  setPass: (v: string) => void;
+  busy: boolean;
+  result: HdScanSummary | null;
+  onRun: () => void;
+}) {
+  const totalConfirmed = result?.seeds.reduce(
+    (n, s) => n + s.legacy.totalConfirmedSats + s.segwit.totalConfirmedSats,
+    0,
+  ) ?? 0;
+  const totalInternal = result?.seeds.reduce(
+    (n, s) =>
+      n +
+      s.legacy.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0) +
+      s.segwit.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0),
+    0,
+  ) ?? 0;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Scan HD addresses</DialogTitle>
+          <DialogDescription>
+            Walks every seed in this vault and asks the explorer which derived addresses have on-chain
+            activity (BIP44 gap-limit of 20). Used external addresses get added to your account list automatically.
+            Change-branch (internal) addresses are listed for reference — spending from them lands in a follow-up update.
+          </DialogDescription>
+        </DialogHeader>
+
+        {!result && (
+          <div className="space-y-3">
+            <Label htmlFor="hdscanpass" className="text-xs">Vault passphrase</Label>
+            <Input
+              id="hdscanpass"
+              type="password"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && pass && !busy && onRun()}
+              autoFocus
+            />
+            <p className="text-[11px] text-muted-foreground">
+              The scan makes one HTTP request per probed address. With the default gap limit this is roughly 20–40 calls per branch.
+            </p>
+          </div>
+        )}
+
+        {result && (
+          <div className="max-h-[60vh] space-y-4 overflow-y-auto">
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
+              <div>External-branch confirmed total: <span className="font-mono">{formatTxc(totalConfirmed)} TXC</span></div>
+              {totalInternal > 0 && (
+                <div className="mt-1 text-amber-500">
+                  Change-branch holdings (not yet spendable from this wallet):{" "}
+                  <span className="font-mono">{formatTxc(totalInternal)} TXC</span>
+                </div>
+              )}
+            </div>
+            {result.seeds.map((s, idx) => (
+              <div key={idx} className="space-y-2">
+                <div className="text-sm font-semibold">{s.seedLabel}</div>
+                <HdBranchTable label="Legacy external (/0)" entries={s.legacy.external} />
+                <HdBranchTable label="Legacy change (/1)" entries={s.legacy.internal} dim />
+                <HdBranchTable label="SegWit external (/0)" entries={s.segwit.external} />
+                <HdBranchTable label="SegWit change (/1)" entries={s.segwit.internal} dim />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          {!result ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button size="sm" disabled={busy || !pass} onClick={onRun}>
+                {busy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                {busy ? "Scanning…" : "Scan"}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={() => onOpenChange(false)}>Done</Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HdBranchTable({ label, entries, dim }: { label: string; entries: HdDiscoveryResult["external"]; dim?: boolean }) {
+  if (entries.length === 0) {
+    return (
+      <div className="text-[11px] text-muted-foreground">
+        <span className="font-medium">{label}:</span> none with activity
+      </div>
+    );
+  }
+  return (
+    <div className={dim ? "opacity-70" : ""}>
+      <div className="mb-1 text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="rounded-md border border-border">
+        {entries.map((a) => (
+          <div key={a.address} className="flex items-center justify-between gap-2 border-b border-border/60 px-2 py-1.5 text-[11px] last:border-b-0">
+            <div className="min-w-0">
+              <div className="font-mono text-foreground truncate">{a.address}</div>
+              <div className="text-muted-foreground">index {a.index} · {a.txCount} tx</div>
+            </div>
+            <div className="shrink-0 text-right font-mono tabular-nums">
+              <div>{formatTxc(a.confirmedSats)} TXC</div>
+              {a.unconfirmedSats > 0 && (
+                <div className="text-amber-500">+{formatTxc(a.unconfirmedSats)} pending</div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 
 /* ───────────────────────── Account panel ───────────────────────── */
