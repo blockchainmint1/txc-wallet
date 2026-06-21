@@ -943,7 +943,7 @@ function WalletScreen({
   const [sweepOpen, setSweepOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "tokens">("backup");
+  const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "xpub" | "tokens">("backup");
   const [settingsAddress, setSettingsAddress] = useState<string | undefined>(undefined);
   const [renamingAddress, setRenamingAddress] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
