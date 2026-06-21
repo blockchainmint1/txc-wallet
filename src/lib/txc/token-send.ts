@@ -5,6 +5,7 @@
 import {
   buildAndSignWithOutputs,
   validateTxcAddress,
+  normalizeTxcAddress,
   type AccountKey,
 } from "@/lib/txc/wallet";
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
