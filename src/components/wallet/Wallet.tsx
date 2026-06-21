@@ -91,25 +91,28 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
   const list: AccountKey[] = [];
   if (vault.mnemonic) {
     for (let i = 0; i < Math.max(1, vault.derivedCount); i++) {
-      list.push(await deriveAccount(vault.mnemonic, i, "legacy"));
+      const a = await deriveAccount(vault.mnemonic, i, "legacy");
+      list.push({ ...a, seedKey: "primary" });
     }
     for (let i = 0; i < (vault.segwitDerivedCount ?? 0); i++) {
-      list.push(await deriveAccount(vault.mnemonic, i, "segwit"));
+      const a = await deriveAccount(vault.mnemonic, i, "segwit");
+      list.push({ ...a, seedKey: "primary" });
     }
   }
-  for (const s of vault.extraSeeds ?? []) {
+  for (const [si, s] of (vault.extraSeeds ?? []).entries()) {
     for (let i = 0; i < Math.max(1, s.derivedCount); i++) {
       const acct = await deriveAccount(s.mnemonic, i, "legacy");
-      list.push({ ...acct, label: s.label ? `${s.label} #${i + 1}` : acct.label });
+      list.push({ ...acct, label: s.label ? `${s.label} #${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
     for (let i = 0; i < (s.segwitDerivedCount ?? 0); i++) {
       const acct = await deriveAccount(s.mnemonic, i, "segwit");
-      list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label });
+      list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
   }
-  for (const imp of vault.imported ?? []) {
+  for (const [ii, imp] of (vault.imported ?? []).entries()) {
     try {
-      list.push(await importWif(imp.wif, imp.label, imp.type ?? "legacy"));
+      const a = await importWif(imp.wif, imp.label, imp.type ?? "legacy");
+      list.push({ ...a, seedKey: `wif:${ii}` });
     } catch (e) {
       devError(`Failed to import ${imp.label}:`, e);
     }
