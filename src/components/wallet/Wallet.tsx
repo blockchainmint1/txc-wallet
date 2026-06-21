@@ -1374,6 +1374,11 @@ function WalletScreen({
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {hasMnemonic && (
+            <Button size="sm" variant="ghost" title="Scan HD addresses — find every address ever used on this seed" onClick={() => { setHdScanResult(null); setHdScanOpen(true); }}>
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          )}
           <Button size="sm" variant="ghost" title="Restore & sweep old wallet backup" onClick={() => setSweepOpen(true)}>
             <Download className="h-4 w-4" />
           </Button>
