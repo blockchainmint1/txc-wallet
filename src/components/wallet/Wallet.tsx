@@ -72,9 +72,82 @@ import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
 import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+import { HdGroupPanel, type HdGroup } from "@/components/wallet/HdGroupPanel";
 
 export interface HdScanSummary {
   seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+}
+
+// Persisted "show individual HD addresses" toggle (off = aggregate HD rows).
+const SHOW_INDIVIDUAL_HD_KEY = "txc-show-individual-hd";
+function loadShowIndividualHd(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(SHOW_INDIVIDUAL_HD_KEY) === "1";
+}
+function saveShowIndividualHd(v: boolean): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SHOW_INDIVIDUAL_HD_KEY, v ? "1" : "0");
+}
+
+/**
+ * Marker on an AccountKey that turns it into a *virtual* HD-group row.
+ * The sidebar treats it like any other account (selectable, labeled), but
+ * the main panel branches to <HdGroupPanel> instead of <AccountPanel>.
+ */
+interface AggregateAccountKey extends AccountKey {
+  hdGroup: HdGroup;
+}
+function isAggregate(a: AccountKey): a is AggregateAccountKey {
+  return Boolean((a as AggregateAccountKey).hdGroup);
+}
+
+/**
+ * Group accounts by seed and synthesize one aggregate row per HD seed when
+ * the user is in "HD-by-default" mode. Imported WIFs always stay as
+ * individual rows (no seed to aggregate). Standalone untagged accounts also
+ * stay individual (defensive: covers legacy session data without seedKey).
+ */
+function buildAggregateRows(accounts: AccountKey[], showIndividual: boolean): AccountKey[] {
+  if (showIndividual) return accounts;
+  const groups = new Map<string, AccountKey[]>();
+  const standalone: AccountKey[] = [];
+  for (const a of accounts) {
+    if (!a.seedKey || a.seedKey.startsWith("wif:")) {
+      standalone.push(a);
+      continue;
+    }
+    const list = groups.get(a.seedKey) ?? [];
+    list.push(a);
+    groups.set(a.seedKey, list);
+  }
+  const rows: AccountKey[] = [];
+  for (const [seedKey, addrs] of groups) {
+    if (addrs.length === 1) {
+      // Don't bother aggregating a single-address seed — show it directly.
+      rows.push(addrs[0]);
+      continue;
+    }
+    const groupLabel = seedKey === "primary"
+      ? "Primary Wallet"
+      : (() => {
+          // Use the longest common label prefix (extras carry "Label #N").
+          const base = addrs[0].label.replace(/\s+(sw)?#\d+$/, "").trim();
+          return base || "HD Wallet";
+        })();
+    const first = addrs[0];
+    const aggregate: AggregateAccountKey = {
+      index: -2,
+      label: groupLabel,
+      address: first.address,        // canonical address for keying/ordering
+      type: first.type,              // mixed in reality, but the badge will say HD
+      publicKey: first.publicKey,
+      getSigner: async () => { throw new Error("Aggregate row can't sign — select a member address"); },
+      seedKey,
+      hdGroup: { seedKey, label: groupLabel, addresses: addrs },
+    };
+    rows.push(aggregate);
+  }
+  return [...rows, ...standalone];
 }
 
 
