@@ -245,10 +245,23 @@ export async function importWif(
   };
 }
 
+/**
+ * Normalize a TXC address. Bech32 (P2WPKH) addresses are case-insensitive
+ * per BIP173 but must be all-lower or all-upper — mixed case fails decode.
+ * Users frequently paste "TXC1q..." (uppercase HRP, lowercase data); lowercase
+ * the whole string when the HRP matches. Legacy T-addresses (base58) are
+ * case-sensitive and returned untouched.
+ */
+export function normalizeTxcAddress(addr: string): string {
+  const trimmed = addr.trim();
+  if (/^txc1/i.test(trimmed)) return trimmed.toLowerCase();
+  return trimmed;
+}
+
 export async function validateTxcAddress(addr: string): Promise<boolean> {
   const { bitcoin } = await getLibs();
   try {
-    bitcoin.address.toOutputScript(addr.trim(), TXC_NETWORK);
+    bitcoin.address.toOutputScript(normalizeTxcAddress(addr), TXC_NETWORK);
     return true;
   } catch {
     return false;
