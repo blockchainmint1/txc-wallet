@@ -1795,6 +1795,48 @@ function invalidTxcAddressMessage(address: string): string {
   return `Invalid address: ${original}`;
 }
 
+// BIP21-style payment URI parser. Accepts:
+//   texitcoin:<addr>?amount=1.23&label=...&message=...
+//   <addr>  (bare address)
+// Rejects URIs whose scheme belongs to another chain so users don't
+// accidentally send TXC to e.g. a Bitcoin invoice.
+interface ParsedPaymentUri {
+  address: string;
+  amount?: string;
+  label?: string;
+  message?: string;
+  wrongChain?: string;
+}
+const TXC_SCHEMES = new Set(["texitcoin", "txc"]);
+const KNOWN_OTHER_CHAIN_SCHEMES = new Set([
+  "bitcoin", "btc", "lightning", "litecoin", "ltc", "ethereum", "eth",
+  "bitcoincash", "bch", "dogecoin", "doge", "monero", "xmr", "ripple", "xrp",
+  "solana", "sol", "tron", "trx", "cardano", "ada", "dash", "zcash", "zec",
+]);
+function parsePaymentUri(raw: string): ParsedPaymentUri {
+  const text = raw.trim();
+  if (!text) return { address: "" };
+  const schemeMatch = text.match(/^([a-zA-Z][a-zA-Z0-9+\-.]*):(.*)$/s);
+  if (!schemeMatch) return { address: text };
+  const scheme = schemeMatch[1].toLowerCase();
+  const rest = schemeMatch[2];
+  if (KNOWN_OTHER_CHAIN_SCHEMES.has(scheme)) {
+    return { address: "", wrongChain: scheme };
+  }
+  if (!TXC_SCHEMES.has(scheme)) {
+    // Unknown scheme — treat the whole string as a bare address candidate.
+    return { address: text };
+  }
+  const [addrPart, queryPart = ""] = rest.split("?");
+  const params = new URLSearchParams(queryPart);
+  return {
+    address: addrPart.trim(),
+    amount: params.get("amount") ?? undefined,
+    label: params.get("label") ?? undefined,
+    message: params.get("message") ?? undefined,
+  };
+}
+
 function SendPanel({
   account,
   balance,
