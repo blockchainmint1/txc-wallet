@@ -322,6 +322,33 @@ export function Wallet() {
     }
   };
 
+  // Reveal account-level xpubs for every HD seed in the vault. Xpubs are not
+  // secret in the same sense as the seed, but they expose every address in the
+  // account — gated behind the passphrase so casual screen-sharers can't grab
+  // them. Imported single-key WIFs have no xpub (no derivation tree).
+  const revealXpubs = async (
+    passphrase: string,
+  ): Promise<{ label: string; legacy: string; segwit: string }[]> => {
+    const blob = loadVault();
+    if (!blob) throw new Error("Vault missing");
+    const v = await decryptJson<VaultPayload>(blob, passphrase);
+    try {
+      const out: { label: string; legacy: string; segwit: string }[] = [];
+      if (v.mnemonic) {
+        const x = await deriveSeedXpubs(v.mnemonic);
+        out.push({ label: "Primary seed", ...x });
+      }
+      for (const [i, s] of (v.extraSeeds ?? []).entries()) {
+        const x = await deriveSeedXpubs(s.mnemonic);
+        out.push({ label: s.label || `Seed ${i + 2}`, ...x });
+      }
+      if (out.length === 0) throw new Error("This vault has no HD seeds (only imported keys)");
+      return out;
+    } finally {
+      (v as { mnemonic?: string }).mnemonic = undefined;
+    }
+  };
+
   // Rename an account label (browser-local storage).
   const renameAccount = (address: string, newLabel: string) => {
     saveLabel(address, newLabel);
