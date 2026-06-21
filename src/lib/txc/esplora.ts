@@ -64,6 +64,45 @@ export const esplora = {
     })),
   addressInfo: (a: string) => get<AddressInfo>(`/address/${a}`),
   addressUtxos: (a: string) => get<Utxo[]>(`/address/${a}/utxo`),
+  async addressUtxosResolved(a: string): Promise<Utxo[]> {
+    const direct = await get<Utxo[]>(`/address/${a}/utxo`);
+    const directConfirmed = direct
+      .filter((u) => u.status.confirmed)
+      .reduce((sum, u) => sum + u.value, 0);
+    const confirmedBalance = await get<AddressInfo>(`/address/${a}`)
+      .then((info) => addressBalanceSats(info).confirmed)
+      .catch(() => directConfirmed);
+
+    if (directConfirmed >= confirmedBalance) return direct;
+
+    const txs = await get<Tx[]>(`/address/${a}/txs`).catch(() => []);
+    if (txs.length === 0) return direct;
+
+    const byOutpoint = new Map<string, Utxo>();
+    const spent = new Set<string>();
+    for (const u of direct) byOutpoint.set(`${u.txid}:${u.vout}`, u);
+    for (const tx of txs) {
+      for (const vin of tx.vin) {
+        if (vin.prevout?.scriptpubkey_address === a) spent.add(`${vin.txid}:${vin.vout}`);
+      }
+    }
+    for (const key of spent) byOutpoint.delete(key);
+    for (const tx of txs) {
+      if (!tx.status.confirmed) continue;
+      tx.vout.forEach((vout, index) => {
+        const key = `${tx.txid}:${index}`;
+        if (vout.scriptpubkey_address === a && !spent.has(key)) {
+          byOutpoint.set(key, {
+            txid: tx.txid,
+            vout: index,
+            value: vout.value,
+            status: tx.status,
+          });
+        }
+      });
+    }
+    return [...byOutpoint.values()].sort((left, right) => right.value - left.value);
+  },
   addressTxs: (a: string) => get<Tx[]>(`/address/${a}/txs`),
   tx: (txid: string) => get<Tx>(`/tx/${txid}`),
   txHex: (txid: string) => get<string>(`/tx/${txid}/hex`),

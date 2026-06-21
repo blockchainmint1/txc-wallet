@@ -37,7 +37,7 @@ async function selectUtxos(
   feeRate: number,
   numOuts: number,
 ) {
-  const utxos = await esplora.addressUtxos(account.address);
+  const utxos = await esplora.addressUtxosResolved(account.address);
   const confirmedAll = utxos.filter((u) => u.status.confirmed);
   const tip = await esplora.tipHeight();
   const { mature } = await partitionMatureUtxos(confirmedAll, tip);

@@ -1831,7 +1831,7 @@ function SendPanel({
     (async () => {
       try {
         const [utxos, tip] = await Promise.all([
-          esplora.addressUtxos(account.address),
+          esplora.addressUtxosResolved(account.address),
           esplora.tipHeight(),
         ]);
         const confirmed = utxos.filter((u) => u.status.confirmed);
@@ -1922,7 +1922,7 @@ function SendPanel({
       const sendTotal = totalForRecipients(outputs);
       if (sendTotal > balance) throw new Error("Total exceeds confirmed balance");
 
-      const utxos = await esplora.addressUtxos(account.address);
+      const utxos = await esplora.addressUtxosResolved(account.address);
       const confirmedAll = utxos.filter((u) => u.status.confirmed);
       const tip = await esplora.tipHeight();
       const { mature: confirmed, immature } = await partitionMatureUtxos(confirmedAll, tip);
@@ -2658,7 +2658,7 @@ function SweepDialog({
         try {
           const acct = await importWif(e.wif);
           // Throttle slightly to avoid hammering the API.
-          const utxos = await esplora.addressUtxos(acct.address);
+          const utxos = await esplora.addressUtxosResolved(acct.address);
           const confAll = utxos.filter((u) => u.status.confirmed);
           // Exclude immature coinbase outputs — they can't be swept.
           const { mature: conf } = tip
