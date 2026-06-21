@@ -503,6 +503,7 @@ export function Wallet() {
             onRevealWif={revealWif}
             onRevealXpubs={revealXpubs}
             onRenameAccount={renameAccount}
+            onScanHd={scanHd}
           />
         )}
       </main>
