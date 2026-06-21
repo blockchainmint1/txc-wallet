@@ -913,6 +913,7 @@ function WalletScreen({
   onChangePassphrase,
   onDownloadBackup,
   onRevealWif,
+  onRevealXpubs,
   onRenameAccount,
 }: {
   session: WalletSession;
@@ -922,6 +923,7 @@ function WalletScreen({
   onChangePassphrase: (current: string, next: string) => Promise<void>;
   onDownloadBackup: () => void;
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
+  onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
 }) {
   const { accounts, hasMnemonic } = session;
