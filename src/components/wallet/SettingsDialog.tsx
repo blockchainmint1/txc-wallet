@@ -21,6 +21,7 @@ export function SettingsDialog({
   onChangePassphrase,
   onDownloadBackup,
   onRevealWif,
+  onRevealXpubs,
   initialTab,
   initialAddress,
 }: {
@@ -30,7 +31,8 @@ export function SettingsDialog({
   onChangePassphrase: (current: string, next: string) => Promise<void>;
   onDownloadBackup: () => void;
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
-  initialTab?: "backup" | "passphrase" | "reveal" | "tokens";
+  onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
+  initialTab?: "backup" | "passphrase" | "reveal" | "xpub" | "tokens";
   initialAddress?: string;
 }) {
   return (
@@ -44,10 +46,11 @@ export function SettingsDialog({
         </DialogHeader>
 
         <Tabs defaultValue={initialTab ?? "backup"} key={`${open}-${initialTab ?? "backup"}-${initialAddress ?? ""}`}>
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="backup">Backup</TabsTrigger>
             <TabsTrigger value="passphrase">Passphrase</TabsTrigger>
             <TabsTrigger value="reveal">Private key</TabsTrigger>
+            <TabsTrigger value="xpub">Xpub</TabsTrigger>
             <TabsTrigger value="tokens">Tokens</TabsTrigger>
           </TabsList>
 
@@ -63,6 +66,9 @@ export function SettingsDialog({
               onReveal={onRevealWif}
               initialAddress={initialAddress}
             />
+          </TabsContent>
+          <TabsContent value="xpub" className="pt-4 max-h-[60vh] overflow-y-auto">
+            <XpubPanel onReveal={onRevealXpubs} />
           </TabsContent>
           <TabsContent value="tokens" className="pt-4 max-h-[60vh] overflow-y-auto">
             <TokenAllowlistPanel />
