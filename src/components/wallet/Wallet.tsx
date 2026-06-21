@@ -364,6 +364,65 @@ export function Wallet() {
     );
   };
 
+  /**
+   * Walk every seed in the vault with BIP44 gap-limit discovery, find any
+   * addresses with on-chain activity that aren't yet in the visible account
+   * list, and bump the vault's derivedCount so they show up.
+   *
+   * Returns a summary that the UI can display (per-seed × per-type results,
+   * including internal/change-branch addresses which can't be spent from yet
+   * but should be reported so the user knows where their funds are).
+   */
+  const scanHd = async (
+    passphrase: string,
+  ): Promise<HdScanSummary> => {
+    const blob = loadVault();
+    if (!blob) throw new Error("Vault missing");
+    const v = await decryptJson<VaultPayload>(blob, passphrase);
+    const seeds: { label: string; mnemonic: string; seedKey: "primary" | number }[] = [];
+    if (v.mnemonic) seeds.push({ label: "Primary seed", mnemonic: v.mnemonic, seedKey: "primary" });
+    (v.extraSeeds ?? []).forEach((s, i) => {
+      seeds.push({ label: s.label || `Seed ${i + 2}`, mnemonic: s.mnemonic, seedKey: i });
+    });
+    if (seeds.length === 0) {
+      (v as { mnemonic?: string }).mnemonic = undefined;
+      throw new Error("No HD seeds in this vault — nothing to scan");
+    }
+    const results: HdScanSummary["seeds"] = [];
+    const updated: VaultPayload = { ...v };
+    for (const s of seeds) {
+      const [legacy, segwit] = await Promise.all([
+        discoverHd(s.mnemonic, "legacy"),
+        discoverHd(s.mnemonic, "segwit"),
+      ]);
+      // Bump derivedCount so previously-unseen external addresses appear as accounts.
+      if (s.seedKey === "primary") {
+        updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
+        updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
+      } else {
+        const arr = [...(updated.extraSeeds ?? [])];
+        const entry = arr[s.seedKey];
+        if (entry) {
+          arr[s.seedKey] = {
+            ...entry,
+            derivedCount: Math.max(entry.derivedCount ?? 0, legacy.externalHighIndex + 1),
+            segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
+          };
+          updated.extraSeeds = arr;
+        }
+      }
+      results.push({ seedLabel: s.label, legacy, segwit });
+    }
+    // Save the bumped counts and re-derive.
+    const newBlob = await encryptJson(updated, passphrase);
+    saveVault(newBlob);
+    const newAccounts = await deriveAllAccounts(updated);
+    (updated as { mnemonic?: string }).mnemonic = undefined;
+    (v as { mnemonic?: string }).mnemonic = undefined;
+    setSession((cur) => (cur ? { ...cur, accounts: newAccounts, derivedCount: updated.derivedCount } : cur));
+    return { seeds: results };
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Toaster richColors position="top-center" />
