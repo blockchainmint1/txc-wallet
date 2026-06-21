@@ -1489,17 +1489,41 @@ function WalletScreen({
 
       <section className="min-w-0">
         {active ? (
-          <AccountPanel
-            key={active.address}
-            account={active}
-            ownLabelByAddress={ownLabelByAddress}
-            allAccounts={accounts}
-            onReveal={openReveal}
-            onSelectAccount={(address) => {
-              const idx = visibleAccounts.findIndex((a) => a.address === address);
-              if (idx >= 0) setActiveIdx(idx);
-            }}
-          />
+          isAggregate(active) ? (
+            <HdGroupPanel
+              key={`hd:${active.seedKey}`}
+              group={active.hdGroup}
+              ownLabelByAddress={ownLabelByAddress}
+              onSelectAddress={(address) => {
+                // Drill into a member address: flip the toggle on temporarily
+                // by selecting the individual account directly. Find the
+                // account in the FULL accounts list, not visibleAccounts
+                // (which might only show the aggregate row).
+                setShowIndividualHd(true);
+                saveShowIndividualHd(true);
+                setTimeout(() => {
+                  // After re-render, visibleAccounts contains the individuals.
+                  const idx = accounts.findIndex((a) => a.address === address);
+                  if (idx >= 0) {
+                    const visIdx = applyOrder(accounts, order).findIndex((a) => a.address === address);
+                    if (visIdx >= 0) setActiveIdx(visIdx);
+                  }
+                }, 0);
+              }}
+            />
+          ) : (
+            <AccountPanel
+              key={active.address}
+              account={active}
+              ownLabelByAddress={ownLabelByAddress}
+              allAccounts={accounts}
+              onReveal={openReveal}
+              onSelectAccount={(address) => {
+                const idx = visibleAccounts.findIndex((a) => a.address === address);
+                if (idx >= 0) setActiveIdx(idx);
+              }}
+            />
+          )
         ) : (
           <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
             All accounts are archived. Click <span className="font-medium">Show archived</span> in the sidebar to bring them back.
