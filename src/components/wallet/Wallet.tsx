@@ -48,7 +48,7 @@ import {
   getAccountWif,
   counterpartAddress,
 } from "@/lib/txc/wallet";
-import { esplora, addressBalanceSats, partitionMatureUtxos, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
+import { esplora, addressBalanceSats, partitionMatureUtxos, COINBASE_MATURITY, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
 import { satsToTxc, txcToSats, formatTxc, satsToTxcShort } from "@/lib/txc/units";
 import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
 import {
@@ -1948,7 +1948,12 @@ function SendPanel({
       if (!satisfied) {
         const estFee = (10 + 148 * selected.length + 34 * (outputs.length + 1)) * feeRate;
         const shortBy = sendTotal + estFee - total;
-        throw new Error(`Insufficient funds after fees — short by ~${satsToTxc(shortBy)} TXC.`);
+        const immatureSats = immature.reduce((s, x) => s + x.utxo.value, 0);
+        const lockedNote =
+          immatureSats > 0
+            ? ` Spendable now: ${satsToTxc(total)} TXC. ${satsToTxc(immatureSats)} TXC is locked in immature coinbase outputs (mines need ${COINBASE_MATURITY} confirmations; next matures in ~${Math.min(...immature.map((x) => x.blocksLeft))} block(s)).`
+            : "";
+        throw new Error(`Insufficient funds after fees — short by ~${satsToTxc(shortBy)} TXC.${lockedNote}`);
       }
 
       const { hex, feeSats } = await buildAndSign({
