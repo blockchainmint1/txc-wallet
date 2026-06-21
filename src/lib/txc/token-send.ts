@@ -58,7 +58,8 @@ export async function sendToken(
   args: BaseArgs & { to: string },
 ): Promise<TokenBroadcastResult> {
   const feeRate = args.feeRate ?? TXC_DEFAULT_FEE_RATE;
-  const ok = await validateTxcAddress(args.to);
+  const to = normalizeTxcAddress(args.to);
+  const ok = await validateTxcAddress(to);
   if (!ok) throw new Error(`Invalid recipient address: ${args.to}`);
   const units = toOmniUnits(args.amount, args.divisible ? 8 : 0);
   if (units <= 0n) throw new Error("Amount must be greater than zero");
@@ -68,7 +69,7 @@ export async function sendToken(
     account: args.account,
     utxos: selected,
     outputs: [
-      { address: args.to, amountSats: TXC_DUST_SATS },
+      { address: to, amountSats: TXC_DUST_SATS },
       { script, amountSats: 0 },
     ],
     feeRate,
