@@ -54,12 +54,13 @@ import {
 } from "@/lib/txc/wallet";
 import { devError } from "@/lib/txc/log";
 import { omniGetAllBalances } from "@/lib/omni.functions";
+import type { OmniProperty } from "@/lib/omni.functions";
 import {
   getProperty,
   formatTokenAmount,
   tokenLabel as omniTokenLabel,
-  type Property,
 } from "@/lib/txc/tokens";
+
 
 export interface HdGroup {
   seedKey: string;
