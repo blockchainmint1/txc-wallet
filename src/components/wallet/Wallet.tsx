@@ -1949,11 +1949,33 @@ function SendPanel({
         const estFee = (10 + 148 * selected.length + 34 * (outputs.length + 1)) * feeRate;
         const shortBy = sendTotal + estFee - total;
         const immatureSats = immature.reduce((s, x) => s + x.utxo.value, 0);
-        const lockedNote =
-          immatureSats > 0
-            ? ` Spendable now: ${satsToTxc(total)} TXC. ${satsToTxc(immatureSats)} TXC is locked in immature coinbase outputs (mines need ${COINBASE_MATURITY} confirmations; next matures in ~${Math.min(...immature.map((x) => x.blocksLeft))} block(s)).`
-            : "";
-        throw new Error(`Insufficient funds after fees — short by ~${satsToTxc(shortBy)} TXC.${lockedNote}`);
+        const matureSats = confirmed.reduce((s, u) => s + u.value, 0);
+        const allConfSats = confirmedAll.reduce((s, u) => s + u.value, 0);
+        console.warn("[send] coin-selection short", {
+          address: account.address,
+          sendTotal,
+          estFee,
+          shortBy,
+          confirmedUtxoCount: confirmedAll.length,
+          confirmedUtxoSumTxc: satsToTxc(allConfSats),
+          matureUtxoCount: confirmed.length,
+          matureSumTxc: satsToTxc(matureSats),
+          immatureUtxoCount: immature.length,
+          immatureSumTxc: satsToTxc(immatureSats),
+        });
+        const parts: string[] = [
+          `Insufficient funds after fees — short by ~${satsToTxc(shortBy)} TXC.`,
+          `Spendable now: ${satsToTxc(matureSats)} TXC across ${confirmed.length} UTXO(s).`,
+        ];
+        if (immatureSats > 0) {
+          parts.push(
+            `${satsToTxc(immatureSats)} TXC locked in ${immature.length} immature coinbase output(s); next matures in ~${Math.min(...immature.map((x) => x.blocksLeft))} block(s).`,
+          );
+        }
+        if (allConfSats !== matureSats + immatureSats) {
+          parts.push(`(confirmed total on chain: ${satsToTxc(allConfSats)} TXC)`);
+        }
+        throw new Error(parts.join(" "));
       }
 
       const { hex, feeSats } = await buildAndSign({
