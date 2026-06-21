@@ -980,6 +980,7 @@ function WalletScreen({
   onRevealWif,
   onRevealXpubs,
   onRenameAccount,
+  onScanHd,
 }: {
   session: WalletSession;
   onAddDerived: (passphrase: string, type: AddressType) => Promise<void>;
