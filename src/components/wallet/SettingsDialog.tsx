@@ -321,3 +321,95 @@ function RevealPanel({
     </div>
   );
 }
+
+function XpubPanel({
+  onReveal,
+}: {
+  onReveal: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
+}) {
+  const [pass, setPass] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [xpubs, setXpubs] = useState<{ label: string; legacy: string; segwit: string }[] | null>(null);
+
+  const reveal = async () => {
+    if (!pass) return;
+    setBusy(true);
+    try {
+      const out = await onReveal(pass);
+      setXpubs(out);
+      setPass("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Wrong passphrase");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (val: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+      toast.success("Xpub copied");
+    } catch {
+      toast.error("Copy failed");
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Account-level extended public keys (BIP44 for legacy <code>T…</code> and BIP84 for SegWit <code>txc1q…</code>).
+        Import these into a watch-only wallet to monitor balances without exposing your seed.
+      </p>
+      <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+        <strong>Privacy note:</strong> An xpub reveals every address derived from this account — past and future.
+        Don't post it publicly.
+      </div>
+
+      {!xpubs ? (
+        <>
+          <div>
+            <Label htmlFor="xpass" className="text-xs">Vault passphrase</Label>
+            <Input
+              id="xpass"
+              type="password"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && pass && reveal()}
+            />
+          </div>
+          <Button className="w-full" disabled={busy || !pass} onClick={reveal}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            <Eye className="mr-2 h-4 w-4" /> Reveal extended public keys
+          </Button>
+        </>
+      ) : (
+        <div className="space-y-4">
+          {xpubs.map((x) => (
+            <div key={x.label} className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
+              <div className="text-sm font-medium">{x.label}</div>
+              <XpubRow label="Legacy (BIP44, m/44'/696969'/0')" value={x.legacy} onCopy={copy} />
+              <XpubRow label="SegWit (BIP84, m/84'/696969'/0')" value={x.segwit} onCopy={copy} />
+            </div>
+          ))}
+          <Button variant="ghost" size="sm" className="w-full" onClick={() => setXpubs(null)}>
+            Hide
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function XpubRow({ label, value, onCopy }: { label: string; value: string; onCopy: (v: string) => void }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <Label className="text-[11px] text-muted-foreground">{label}</Label>
+        <Button size="sm" variant="ghost" className="h-6 px-2" onClick={() => onCopy(value)}>
+          <Copy className="mr-1 h-3 w-3" /> Copy
+        </Button>
+      </div>
+      <div className="break-all rounded bg-background p-2 font-mono text-[11px]">{value}</div>
+    </div>
+  );
+}
