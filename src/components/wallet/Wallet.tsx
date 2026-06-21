@@ -1469,6 +1469,138 @@ function WalletScreen({
 }
 
 
+/* ───────────────────────── HD scan dialog ───────────────────────── */
+
+function HdScanDialog({
+  open,
+  onOpenChange,
+  pass,
+  setPass,
+  busy,
+  result,
+  onRun,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  pass: string;
+  setPass: (v: string) => void;
+  busy: boolean;
+  result: HdScanSummary | null;
+  onRun: () => void;
+}) {
+  const totalConfirmed = result?.seeds.reduce(
+    (n, s) => n + s.legacy.totalConfirmedSats + s.segwit.totalConfirmedSats,
+    0,
+  ) ?? 0;
+  const totalInternal = result?.seeds.reduce(
+    (n, s) =>
+      n +
+      s.legacy.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0) +
+      s.segwit.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0),
+    0,
+  ) ?? 0;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Scan HD addresses</DialogTitle>
+          <DialogDescription>
+            Walks every seed in this vault and asks the explorer which derived addresses have on-chain
+            activity (BIP44 gap-limit of 20). Used external addresses get added to your account list automatically.
+            Change-branch (internal) addresses are listed for reference — spending from them lands in a follow-up update.
+          </DialogDescription>
+        </DialogHeader>
+
+        {!result && (
+          <div className="space-y-3">
+            <Label htmlFor="hdscanpass" className="text-xs">Vault passphrase</Label>
+            <Input
+              id="hdscanpass"
+              type="password"
+              value={pass}
+              onChange={(e) => setPass(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && pass && !busy && onRun()}
+              autoFocus
+            />
+            <p className="text-[11px] text-muted-foreground">
+              The scan makes one HTTP request per probed address. With the default gap limit this is roughly 20–40 calls per branch.
+            </p>
+          </div>
+        )}
+
+        {result && (
+          <div className="max-h-[60vh] space-y-4 overflow-y-auto">
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
+              <div>External-branch confirmed total: <span className="font-mono">{formatTxc(totalConfirmed)} TXC</span></div>
+              {totalInternal > 0 && (
+                <div className="mt-1 text-amber-500">
+                  Change-branch holdings (not yet spendable from this wallet):{" "}
+                  <span className="font-mono">{formatTxc(totalInternal)} TXC</span>
+                </div>
+              )}
+            </div>
+            {result.seeds.map((s, idx) => (
+              <div key={idx} className="space-y-2">
+                <div className="text-sm font-semibold">{s.seedLabel}</div>
+                <HdBranchTable label="Legacy external (/0)" entries={s.legacy.external} />
+                <HdBranchTable label="Legacy change (/1)" entries={s.legacy.internal} dim />
+                <HdBranchTable label="SegWit external (/0)" entries={s.segwit.external} />
+                <HdBranchTable label="SegWit change (/1)" entries={s.segwit.internal} dim />
+              </div>
+            ))}
+          </div>
+        )}
+
+        <DialogFooter className="gap-2">
+          {!result ? (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
+              <Button size="sm" disabled={busy || !pass} onClick={onRun}>
+                {busy && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                {busy ? "Scanning…" : "Scan"}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" onClick={() => onOpenChange(false)}>Done</Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function HdBranchTable({ label, entries, dim }: { label: string; entries: HdDiscoveryResult["external"]; dim?: boolean }) {
+  if (entries.length === 0) {
+    return (
+      <div className="text-[11px] text-muted-foreground">
+        <span className="font-medium">{label}:</span> none with activity
+      </div>
+    );
+  }
+  return (
+    <div className={dim ? "opacity-70" : ""}>
+      <div className="mb-1 text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="rounded-md border border-border">
+        {entries.map((a) => (
+          <div key={a.address} className="flex items-center justify-between gap-2 border-b border-border/60 px-2 py-1.5 text-[11px] last:border-b-0">
+            <div className="min-w-0">
+              <div className="font-mono text-foreground truncate">{a.address}</div>
+              <div className="text-muted-foreground">index {a.index} · {a.txCount} tx</div>
+            </div>
+            <div className="shrink-0 text-right font-mono tabular-nums">
+              <div>{formatTxc(a.confirmedSats)} TXC</div>
+              {a.unconfirmedSats > 0 && (
+                <div className="text-amber-500">+{formatTxc(a.unconfirmedSats)} pending</div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 
 /* ───────────────────────── Account panel ───────────────────────── */
 
