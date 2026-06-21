@@ -1006,6 +1006,30 @@ function WalletScreen({
   const [impLabel, setImpLabel] = useState("");
   const [impBusy, setImpBusy] = useState(false);
 
+  // HD scan dialog state.
+  const [hdScanOpen, setHdScanOpen] = useState(false);
+  const [hdScanPass, setHdScanPass] = useState("");
+  const [hdScanBusy, setHdScanBusy] = useState(false);
+  const [hdScanResult, setHdScanResult] = useState<HdScanSummary | null>(null);
+
+  const handleHdScan = async () => {
+    setHdScanBusy(true);
+    try {
+      const summary = await onScanHd(hdScanPass);
+      setHdScanResult(summary);
+      setHdScanPass("");
+      const newCount = summary.seeds.reduce(
+        (n, s) => n + s.legacy.external.length + s.segwit.external.length,
+        0,
+      );
+      toast.success(`Scan complete — found ${newCount} used external address${newCount === 1 ? "" : "es"}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "HD scan failed");
+    } finally {
+      setHdScanBusy(false);
+    }
+  };
+
   const [mobileListOpen, setMobileListOpen] = useState(false);
   const [sweepOpen, setSweepOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
