@@ -71,6 +71,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
+import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+
+export interface HdScanSummary {
+  seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+}
 
 
 type Stage = "boot" | "migrate" | "unlock" | "create" | "import" | "restore" | "wallet" | "storage-error";
