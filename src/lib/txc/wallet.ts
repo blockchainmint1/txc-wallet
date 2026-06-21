@@ -85,6 +85,14 @@ export interface AccountKey {
   publicKey: Uint8Array;
   // Returns a signer for PSBT signing. Returns the private key bytes + pub.
   getSigner: () => Promise<Signer>;
+  /**
+   * Identifies which seed this address came from, so the UI can group every
+   * derived address from the same mnemonic into one "HD wallet" view.
+   * Format: "primary" for the vault's main mnemonic, "extra:N" for the Nth
+   * additional seed, "wif:N" for the Nth imported WIF (each WIF is its own
+   * group of one). Undefined = legacy/unknown — treated as standalone.
+   */
+  seedKey?: string;
 }
 
 export interface Signer {

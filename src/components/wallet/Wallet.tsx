@@ -72,9 +72,82 @@ import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
 import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+import { HdGroupPanel, type HdGroup } from "@/components/wallet/HdGroupPanel";
 
 export interface HdScanSummary {
   seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+}
+
+// Persisted "show individual HD addresses" toggle (off = aggregate HD rows).
+const SHOW_INDIVIDUAL_HD_KEY = "txc-show-individual-hd";
+function loadShowIndividualHd(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(SHOW_INDIVIDUAL_HD_KEY) === "1";
+}
+function saveShowIndividualHd(v: boolean): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SHOW_INDIVIDUAL_HD_KEY, v ? "1" : "0");
+}
+
+/**
+ * Marker on an AccountKey that turns it into a *virtual* HD-group row.
+ * The sidebar treats it like any other account (selectable, labeled), but
+ * the main panel branches to <HdGroupPanel> instead of <AccountPanel>.
+ */
+interface AggregateAccountKey extends AccountKey {
+  hdGroup: HdGroup;
+}
+function isAggregate(a: AccountKey): a is AggregateAccountKey {
+  return Boolean((a as AggregateAccountKey).hdGroup);
+}
+
+/**
+ * Group accounts by seed and synthesize one aggregate row per HD seed when
+ * the user is in "HD-by-default" mode. Imported WIFs always stay as
+ * individual rows (no seed to aggregate). Standalone untagged accounts also
+ * stay individual (defensive: covers legacy session data without seedKey).
+ */
+function buildAggregateRows(accounts: AccountKey[], showIndividual: boolean): AccountKey[] {
+  if (showIndividual) return accounts;
+  const groups = new Map<string, AccountKey[]>();
+  const standalone: AccountKey[] = [];
+  for (const a of accounts) {
+    if (!a.seedKey || a.seedKey.startsWith("wif:")) {
+      standalone.push(a);
+      continue;
+    }
+    const list = groups.get(a.seedKey) ?? [];
+    list.push(a);
+    groups.set(a.seedKey, list);
+  }
+  const rows: AccountKey[] = [];
+  for (const [seedKey, addrs] of groups) {
+    if (addrs.length === 1) {
+      // Don't bother aggregating a single-address seed — show it directly.
+      rows.push(addrs[0]);
+      continue;
+    }
+    const groupLabel = seedKey === "primary"
+      ? "Primary Wallet"
+      : (() => {
+          // Use the longest common label prefix (extras carry "Label #N").
+          const base = addrs[0].label.replace(/\s+(sw)?#\d+$/, "").trim();
+          return base || "HD Wallet";
+        })();
+    const first = addrs[0];
+    const aggregate: AggregateAccountKey = {
+      index: -2,
+      label: groupLabel,
+      address: first.address,        // canonical address for keying/ordering
+      type: first.type,              // mixed in reality, but the badge will say HD
+      publicKey: first.publicKey,
+      getSigner: async () => { throw new Error("Aggregate row can't sign — select a member address"); },
+      seedKey,
+      hdGroup: { seedKey, label: groupLabel, addresses: addrs },
+    };
+    rows.push(aggregate);
+  }
+  return [...rows, ...standalone];
 }
 
 
@@ -91,25 +164,28 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
   const list: AccountKey[] = [];
   if (vault.mnemonic) {
     for (let i = 0; i < Math.max(1, vault.derivedCount); i++) {
-      list.push(await deriveAccount(vault.mnemonic, i, "legacy"));
+      const a = await deriveAccount(vault.mnemonic, i, "legacy");
+      list.push({ ...a, seedKey: "primary" });
     }
     for (let i = 0; i < (vault.segwitDerivedCount ?? 0); i++) {
-      list.push(await deriveAccount(vault.mnemonic, i, "segwit"));
+      const a = await deriveAccount(vault.mnemonic, i, "segwit");
+      list.push({ ...a, seedKey: "primary" });
     }
   }
-  for (const s of vault.extraSeeds ?? []) {
+  for (const [si, s] of (vault.extraSeeds ?? []).entries()) {
     for (let i = 0; i < Math.max(1, s.derivedCount); i++) {
       const acct = await deriveAccount(s.mnemonic, i, "legacy");
-      list.push({ ...acct, label: s.label ? `${s.label} #${i + 1}` : acct.label });
+      list.push({ ...acct, label: s.label ? `${s.label} #${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
     for (let i = 0; i < (s.segwitDerivedCount ?? 0); i++) {
       const acct = await deriveAccount(s.mnemonic, i, "segwit");
-      list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label });
+      list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
   }
-  for (const imp of vault.imported ?? []) {
+  for (const [ii, imp] of (vault.imported ?? []).entries()) {
     try {
-      list.push(await importWif(imp.wif, imp.label, imp.type ?? "legacy"));
+      const a = await importWif(imp.wif, imp.label, imp.type ?? "legacy");
+      list.push({ ...a, seedKey: `wif:${ii}` });
     } catch (e) {
       devError(`Failed to import ${imp.label}:`, e);
     }
@@ -1059,9 +1135,17 @@ function WalletScreen({
 
   const orderedAccounts = useMemo(() => applyOrder(accounts, order), [accounts, order]);
 
+  // "Show individual HD addresses" toggle. Off = aggregate HD rows per seed.
+  const [showIndividualHd, setShowIndividualHd] = useState<boolean>(() => loadShowIndividualHd());
+
+  const rowsForList = useMemo(
+    () => buildAggregateRows(orderedAccounts, showIndividualHd),
+    [orderedAccounts, showIndividualHd],
+  );
+
   const visibleAccounts = useMemo(
-    () => (showArchived ? orderedAccounts : orderedAccounts.filter((a) => !archived.has(a.address))),
-    [orderedAccounts, archived, showArchived],
+    () => (showArchived ? rowsForList : rowsForList.filter((a) => !archived.has(a.address))),
+    [rowsForList, archived, showArchived],
   );
   const archivedCount = useMemo(
     () => accounts.reduce((n, a) => n + (archived.has(a.address) ? 1 : 0), 0),
@@ -1223,19 +1307,27 @@ function WalletScreen({
                   </span>
                 )}
                 <div className="flex items-center gap-1 shrink-0">
-                  <Badge
-                    variant="outline"
-                    className={a.type === "segwit"
-                      ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                      : "border-amber-500/40 text-amber-700 dark:text-amber-400"}
-                  >
-                    {a.type === "segwit" ? "SegWit" : "Legacy"}
-                  </Badge>
+                  {isAggregate(a) ? (
+                    <Badge variant="outline" className="border-primary/40 text-primary">
+                      HD · {a.hdGroup.addresses.length}
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className={a.type === "segwit"
+                        ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                        : "border-amber-500/40 text-amber-700 dark:text-amber-400"}
+                    >
+                      {a.type === "segwit" ? "SegWit" : "Legacy"}
+                    </Badge>
+                  )}
                   {a.index === -1 && <Badge variant="secondary">WIF</Badge>}
                 </div>
               </div>
               <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-                {a.address}
+                {isAggregate(a)
+                  ? `${a.hdGroup.addresses.length} addresses across legacy + segwit`
+                  : a.address}
               </div>
             </button>
             <button
@@ -1261,13 +1353,26 @@ function WalletScreen({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">
-          Accounts ({visibleAccounts.length}
+          {showIndividualHd ? "Addresses" : "Wallets"} ({visibleAccounts.length}
           {archivedCount > 0 && (
             <span className="text-muted-foreground"> · {archivedCount} archived</span>
           )}
           )
         </h2>
       </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          const next = !showIndividualHd;
+          setShowIndividualHd(next);
+          saveShowIndividualHd(next);
+        }}
+        className="flex w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-[11px] text-muted-foreground transition hover:border-foreground/30 hover:text-foreground"
+        title={showIndividualHd ? "Group HD seeds into one wallet row each" : "Reveal every derived address as its own row"}
+      >
+        {showIndividualHd ? "Collapse to HD wallets" : "Show individual addresses"}
+      </button>
 
       {archivedCount > 0 && (
         <button
@@ -1413,17 +1518,41 @@ function WalletScreen({
 
       <section className="min-w-0">
         {active ? (
-          <AccountPanel
-            key={active.address}
-            account={active}
-            ownLabelByAddress={ownLabelByAddress}
-            allAccounts={accounts}
-            onReveal={openReveal}
-            onSelectAccount={(address) => {
-              const idx = visibleAccounts.findIndex((a) => a.address === address);
-              if (idx >= 0) setActiveIdx(idx);
-            }}
-          />
+          isAggregate(active) ? (
+            <HdGroupPanel
+              key={`hd:${active.seedKey}`}
+              group={active.hdGroup}
+              ownLabelByAddress={ownLabelByAddress}
+              onSelectAddress={(address) => {
+                // Drill into a member address: flip the toggle on temporarily
+                // by selecting the individual account directly. Find the
+                // account in the FULL accounts list, not visibleAccounts
+                // (which might only show the aggregate row).
+                setShowIndividualHd(true);
+                saveShowIndividualHd(true);
+                setTimeout(() => {
+                  // After re-render, visibleAccounts contains the individuals.
+                  const idx = accounts.findIndex((a) => a.address === address);
+                  if (idx >= 0) {
+                    const visIdx = applyOrder(accounts, order).findIndex((a) => a.address === address);
+                    if (visIdx >= 0) setActiveIdx(visIdx);
+                  }
+                }, 0);
+              }}
+            />
+          ) : (
+            <AccountPanel
+              key={active.address}
+              account={active}
+              ownLabelByAddress={ownLabelByAddress}
+              allAccounts={accounts}
+              onReveal={openReveal}
+              onSelectAccount={(address) => {
+                const idx = visibleAccounts.findIndex((a) => a.address === address);
+                if (idx >= 0) setActiveIdx(idx);
+              }}
+            />
+          )
         ) : (
           <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
             All accounts are archived. Click <span className="font-medium">Show archived</span> in the sidebar to bring them back.
