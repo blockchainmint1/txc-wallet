@@ -78,7 +78,7 @@ interface AddrSnapshot {
 
 interface AggregatedToken {
   propertyId: number;
-  property: Property | null;
+  property: OmniProperty | null;
   totalRaw: bigint;
   // Which member addresses hold this token, with their raw balance.
   holders: { address: string; raw: string }[];
