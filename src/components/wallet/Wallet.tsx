@@ -1454,6 +1454,15 @@ function WalletScreen({
         initialTab={settingsTab}
         initialAddress={settingsAddress}
       />
+      <HdScanDialog
+        open={hdScanOpen}
+        onOpenChange={(o) => { setHdScanOpen(o); if (!o) { setHdScanResult(null); setHdScanPass(""); } }}
+        pass={hdScanPass}
+        setPass={setHdScanPass}
+        busy={hdScanBusy}
+        result={hdScanResult}
+        onRun={handleHdScan}
+      />
     </div>
     </>
   );
