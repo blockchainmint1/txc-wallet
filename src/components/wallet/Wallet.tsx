@@ -1307,19 +1307,27 @@ function WalletScreen({
                   </span>
                 )}
                 <div className="flex items-center gap-1 shrink-0">
-                  <Badge
-                    variant="outline"
-                    className={a.type === "segwit"
-                      ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                      : "border-amber-500/40 text-amber-700 dark:text-amber-400"}
-                  >
-                    {a.type === "segwit" ? "SegWit" : "Legacy"}
-                  </Badge>
+                  {isAggregate(a) ? (
+                    <Badge variant="outline" className="border-primary/40 text-primary">
+                      HD · {a.hdGroup.addresses.length}
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className={a.type === "segwit"
+                        ? "border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                        : "border-amber-500/40 text-amber-700 dark:text-amber-400"}
+                    >
+                      {a.type === "segwit" ? "SegWit" : "Legacy"}
+                    </Badge>
+                  )}
                   {a.index === -1 && <Badge variant="secondary">WIF</Badge>}
                 </div>
               </div>
               <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-                {a.address}
+                {isAggregate(a)
+                  ? `${a.hdGroup.addresses.length} addresses across legacy + segwit`
+                  : a.address}
               </div>
             </button>
             <button
