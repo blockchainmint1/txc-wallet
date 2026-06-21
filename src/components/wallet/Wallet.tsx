@@ -1752,6 +1752,17 @@ function parseCommand(text: string): { address: string; amountSats: number }[] {
   return out;
 }
 
+function invalidTxcAddressMessage(address: string): string {
+  const original = address.trim();
+  const normalized = normalizeTxcAddress(original);
+  if (/^txc1/i.test(original)) {
+    return /^txc1q/i.test(normalized)
+      ? `Invalid address: ${original} (check the full txc1q… address and checksum)`
+      : `Invalid address: ${original} (SegWit TXC addresses start with txc1q…)`;
+  }
+  return `Invalid address: ${original}`;
+}
+
 function SendPanel({
   account,
   balance,
@@ -1838,7 +1849,7 @@ function SendPanel({
         }
         const toAddr = normalizeTxcAddress(r.address);
         const ok = await validateTxcAddress(toAddr);
-        if (!ok) throw new Error(`Invalid address: ${r.address}`);
+        if (!ok) throw new Error(invalidTxcAddressMessage(r.address));
         const label = omniTokenLabel(token.property, token.propertyId);
         if (!confirm(
           `Send ${r.amount} ${label} (#${token.propertyId})\nto ${toAddr}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
@@ -1870,7 +1881,7 @@ function SendPanel({
       // Validate addresses + dust
       for (const o of outputs) {
         const ok = await validateTxcAddress(o.address);
-        if (!ok) throw new Error(`Invalid address: ${o.address}`);
+        if (!ok) throw new Error(invalidTxcAddressMessage(o.address));
         if (o.amountSats < TXC_DUST_SATS) {
           throw new Error(`Amount below dust (${satsToTxc(TXC_DUST_SATS)} TXC): ${o.address}`);
         }
@@ -2043,7 +2054,7 @@ function SendPanel({
                   <Input
                     value={r.address}
                     onChange={(e) => updateRecipient(i, { address: e.target.value })}
-                    placeholder="T…"
+                    placeholder="T… or txc1q…"
                     className="font-mono text-xs sm:text-sm"
                   />
                   <ContactsPicker
@@ -2121,7 +2132,7 @@ function SendPanel({
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               className="font-mono text-xs sm:text-sm"
-              placeholder={`Examples:\n\nsend T... 1.25\n\nsendmany T...A 0.5 T...B 0.25 T...C 0.1\n\n{ "T...A": 0.5, "T...B": 0.25 }\n\n# or one per line:\nT...A 0.5\nT...B 0.25`}
+              placeholder={`Examples:\n\nsend T... 1.25\nsend txc1q... 1.25\n\nsendmany T...A 0.5 txc1q... 0.25 T...C 0.1\n\n{ "T...A": 0.5, "txc1q...": 0.25 }\n\n# or one per line:\nT...A 0.5\ntxc1q... 0.25`}
             />
             <p className="text-xs text-muted-foreground">
               Verbs <code>send</code> / <code>sendmany</code> are optional. Amounts are in TXC.
