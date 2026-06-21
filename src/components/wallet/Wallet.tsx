@@ -1795,6 +1795,48 @@ function invalidTxcAddressMessage(address: string): string {
   return `Invalid address: ${original}`;
 }
 
+// BIP21-style payment URI parser. Accepts:
+//   texitcoin:<addr>?amount=1.23&label=...&message=...
+//   <addr>  (bare address)
+// Rejects URIs whose scheme belongs to another chain so users don't
+// accidentally send TXC to e.g. a Bitcoin invoice.
+interface ParsedPaymentUri {
+  address: string;
+  amount?: string;
+  label?: string;
+  message?: string;
+  wrongChain?: string;
+}
+const TXC_SCHEMES = new Set(["texitcoin", "txc"]);
+const KNOWN_OTHER_CHAIN_SCHEMES = new Set([
+  "bitcoin", "btc", "lightning", "litecoin", "ltc", "ethereum", "eth",
+  "bitcoincash", "bch", "dogecoin", "doge", "monero", "xmr", "ripple", "xrp",
+  "solana", "sol", "tron", "trx", "cardano", "ada", "dash", "zcash", "zec",
+]);
+function parsePaymentUri(raw: string): ParsedPaymentUri {
+  const text = raw.trim();
+  if (!text) return { address: "" };
+  const schemeMatch = text.match(/^([a-zA-Z][a-zA-Z0-9+\-.]*):(.*)$/s);
+  if (!schemeMatch) return { address: text };
+  const scheme = schemeMatch[1].toLowerCase();
+  const rest = schemeMatch[2];
+  if (KNOWN_OTHER_CHAIN_SCHEMES.has(scheme)) {
+    return { address: "", wrongChain: scheme };
+  }
+  if (!TXC_SCHEMES.has(scheme)) {
+    // Unknown scheme — treat the whole string as a bare address candidate.
+    return { address: text };
+  }
+  const [addrPart, queryPart = ""] = rest.split("?");
+  const params = new URLSearchParams(queryPart);
+  return {
+    address: addrPart.trim(),
+    amount: params.get("amount") ?? undefined,
+    label: params.get("label") ?? undefined,
+    message: params.get("message") ?? undefined,
+  };
+}
+
 function SendPanel({
   account,
   balance,
@@ -2129,10 +2171,28 @@ function SendPanel({
                     <Scanner
                       onScan={(results) => {
                         const text = results[0]?.rawValue;
-                        if (text) {
-                          updateRecipient(i, { address: text.replace(/^texitcoin:/i, "").split("?")[0] });
+                        if (!text) return;
+                        const parsed = parsePaymentUri(text);
+                        if (parsed.wrongChain) {
+                          toast.error(`This QR is for ${parsed.wrongChain.toUpperCase()}, not TEXITcoin. Scan cancelled.`);
                           setScanningIdx(null);
+                          return;
                         }
+                        if (!parsed.address) {
+                          toast.error("No address found in QR code");
+                          setScanningIdx(null);
+                          return;
+                        }
+                        const patch: Partial<Recipient> = { address: parsed.address };
+                        if (parsed.amount && !isToken) patch.amount = parsed.amount;
+                        updateRecipient(i, patch);
+                        if (parsed.amount && isToken) {
+                          toast.message("Amount in QR ignored for token sends — enter token amount manually.");
+                        }
+                        if (parsed.label || parsed.message) {
+                          toast.message(parsed.label ? `Payee: ${parsed.label}` : `Memo: ${parsed.message}`);
+                        }
+                        setScanningIdx(null);
                       }}
                       onError={() => setScanningIdx(null)}
                       constraints={{ facingMode: "environment" }}
