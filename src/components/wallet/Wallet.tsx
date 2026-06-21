@@ -990,6 +990,7 @@ function WalletScreen({
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
   onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
+  onScanHd: (passphrase: string) => Promise<HdScanSummary>;
 }) {
   const { accounts, hasMnemonic } = session;
   const [activeIdx, setActiveIdx] = useState(0);
