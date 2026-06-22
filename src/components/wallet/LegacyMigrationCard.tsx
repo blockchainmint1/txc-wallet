@@ -70,7 +70,7 @@ export function LegacyMigrationCard({ onAddToVault, onMigrated }: Props) {
 
   const finalize = async () => {
     if (!decrypted) return;
-    if (!vaultPass) return toast.error("Enter your current vault passphrase");
+    if (!vaultPass) return toast.error("Enter your current vault password");
     setBusy(true);
     try {
       const added = await onAddToVault(
@@ -165,7 +165,7 @@ export function LegacyMigrationCard({ onAddToVault, onMigrated }: Props) {
             </div>
 
             <div className="space-y-2">
-              <Label>Your current vault passphrase</Label>
+              <Label>Your current vault password</Label>
               <Input
                 type="password"
                 autoComplete="current-password"
