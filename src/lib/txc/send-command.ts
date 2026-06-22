@@ -7,21 +7,49 @@ import { txcToSats } from "./units";
 export interface RecipientRow { address: string; amount: string }
 export interface ParsedRecipient { address: string; amountSats: number }
 
+function parseJsonObject(src: string): ParsedRecipient[] {
+  const obj = JSON.parse(src) as Record<string, number | string>;
+  return Object.entries(obj).map(([address, amt]) => ({
+    address: address.trim(),
+    amountSats: txcToSats(String(amt)),
+  }));
+}
+
+// Extract first balanced {...} block (ignoring braces inside strings).
+function extractJsonObject(text: string): string | null {
+  const start = text.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === "{") depth++;
+    else if (c === "}") {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
 export function parseSendCommand(text: string): ParsedRecipient[] {
   const trimmed = text.trim();
   if (!trimmed) throw new Error("Empty command");
 
-  // JSON object: { "addr": amount, ... }
-  if (trimmed.startsWith("{")) {
-    const obj = JSON.parse(trimmed) as Record<string, number | string>;
-    return Object.entries(obj).map(([address, amt]) => ({
-      address: address.trim(),
-      amountSats: txcToSats(String(amt)),
-    }));
-  }
+  // Pure JSON object
+  if (trimmed.startsWith("{")) return parseJsonObject(trimmed);
 
-  const tokens = trimmed.split(/\s+/);
-  if (/^(send|sendtoaddress|sendmany)$/i.test(tokens[0])) tokens.shift();
+  // Embedded JSON, e.g. `sendmany "" '{...}'` (with or without newlines/quotes)
+  const jsonBlock = extractJsonObject(trimmed);
+  if (jsonBlock) return parseJsonObject(jsonBlock);
 
   // Multi-line: each non-empty line = "addr amount"
   if (trimmed.includes("\n")) {
@@ -38,6 +66,8 @@ export function parseSendCommand(text: string): ParsedRecipient[] {
   }
 
   // Flat token stream: addr1 amt1 addr2 amt2 ...
+  const tokens = trimmed.split(/\s+/);
+  if (/^(send|sendtoaddress|sendmany)$/i.test(tokens[0])) tokens.shift();
   if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
   const out: ParsedRecipient[] = [];
   for (let i = 0; i < tokens.length; i += 2) {
