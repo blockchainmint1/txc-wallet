@@ -333,7 +333,7 @@ export function Wallet() {
   ): Promise<number> => {
     const blob = loadVault();
     if (!blob) throw new Error("Vault missing");
-    const v = await decryptJson<VaultPayload>(blob, password);
+    const v = await decryptJson<VaultPayload>(blob, passphrase);
     const importedList: NonNullable<VaultPayload["imported"]> = [...(v.imported ?? [])];
     const updated: VaultPayload = { ...v, imported: importedList };
     const existingWifs = new Set(importedList.map((i) => i.wif));
