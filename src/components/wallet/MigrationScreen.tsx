@@ -62,7 +62,7 @@ type Step = "decrypt" | "newpass" | "showseed" | "confirm" | "sweep";
 
 const STEPS: { id: Step; label: string }[] = [
   { id: "decrypt", label: "Decrypt old wallet" },
-  { id: "newpass", label: "Set new passphrase" },
+  { id: "newpass", label: "Set new password" },
   { id: "showseed", label: "Save recovery phrase" },
   { id: "confirm", label: "Confirm words" },
   { id: "sweep", label: "Sweep to new wallet" },
@@ -178,8 +178,8 @@ export function MigrationScreen({ onDone }: Props) {
   /* ─────────── Step 2: create vault (round-trip verified) ─────────── */
   const createVault = async () => {
     if (!decrypted) return;
-    if (newPass1.length < 12) return toast.error("New passphrase must be at least 12 characters");
-    if (newPass1 !== newPass2) return toast.error("Passphrases don't match");
+    if (newPass1.length < 12) return toast.error("New password must be at least 12 characters");
+    if (newPass1 !== newPass2) return toast.error("Passwords don't match");
 
     setBusy(true);
     try {
@@ -541,7 +541,7 @@ export function MigrationScreen({ onDone }: Props) {
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>New vault passphrase</Label>
+                  <Label>New vault password</Label>
                   <Input
                     type="password"
                     autoComplete="new-password"

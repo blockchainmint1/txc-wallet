@@ -48,7 +48,7 @@ export function SettingsDialog({
         <Tabs defaultValue={initialTab ?? "backup"} key={`${open}-${initialTab ?? "backup"}-${initialAddress ?? ""}`}>
           <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="backup">Backup</TabsTrigger>
-            <TabsTrigger value="passphrase">Passphrase</TabsTrigger>
+            <TabsTrigger value="passphrase">Password</TabsTrigger>
             <TabsTrigger value="reveal">Private key</TabsTrigger>
             <TabsTrigger value="xpub">Xpub</TabsTrigger>
             <TabsTrigger value="tokens">Tokens</TabsTrigger>
@@ -84,10 +84,10 @@ function BackupPanel({ onDownload }: { onDownload: () => void }) {
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
         Download the encrypted vault as a JSON file. It contains your seed and imported keys, all encrypted with your
-        passphrase — anyone who restores it will need the passphrase to use it.
+        password — anyone who restores it will need the password to use it.
       </p>
       <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-        <strong>Reminder:</strong> A backup is only as strong as your passphrase. Use a long, unique one and keep the file somewhere you trust.
+        <strong>Reminder:</strong> A backup is only as strong as your password. Use a long, unique one and keep the file somewhere you trust.
       </div>
       <Button
         className="w-full"
@@ -115,22 +115,22 @@ function PassphrasePanel({ onChange }: { onChange: (current: string, next: strin
   const submit = async () => {
     if (!current || !next) return;
     if (next.length < 12) {
-      toast.error("New passphrase must be at least 12 characters");
+      toast.error("New password must be at least 12 characters");
       return;
     }
     if (next !== confirm) {
-      toast.error("New passphrases don't match");
+      toast.error("New passwords don't match");
       return;
     }
     setBusy(true);
     try {
       await onChange(current, next);
-      toast.success("Passphrase changed");
+      toast.success("Password changed");
       setCurrent("");
       setNext("");
       setConfirm("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not change passphrase");
+      toast.error(e instanceof Error ? e.message : "Could not change password");
     } finally {
       setBusy(false);
     }
@@ -139,23 +139,23 @@ function PassphrasePanel({ onChange }: { onChange: (current: string, next: strin
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Re-encrypts your vault under a new passphrase. The old one stops working immediately.
+        Re-encrypts your vault under a new password. The old one stops working immediately.
       </p>
       <div>
-        <Label htmlFor="cur" className="text-xs">Current passphrase</Label>
+        <Label htmlFor="cur" className="text-xs">Current password</Label>
         <Input id="cur" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
       </div>
       <div>
-        <Label htmlFor="new" className="text-xs">New passphrase (min 12)</Label>
+        <Label htmlFor="new" className="text-xs">New password (min 12)</Label>
         <Input id="new" type="password" value={next} onChange={(e) => setNext(e.target.value)} />
       </div>
       <div>
-        <Label htmlFor="cfm" className="text-xs">Confirm new passphrase</Label>
+        <Label htmlFor="cfm" className="text-xs">Confirm new password</Label>
         <Input id="cfm" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       </div>
       <Button className="w-full" disabled={busy || !current || !next || !confirm} onClick={submit}>
         {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        <KeyRound className="mr-2 h-4 w-4" /> Change passphrase
+        <KeyRound className="mr-2 h-4 w-4" /> Change password
       </Button>
     </div>
   );
@@ -203,7 +203,7 @@ function RevealPanel({
       setShow(false);
       setPass("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Wrong passphrase");
+      toast.error(e instanceof Error ? e.message : "Wrong password");
     } finally {
       setBusy(false);
     }
@@ -264,7 +264,7 @@ function RevealPanel({
       {!wif ? (
         <>
           <div>
-            <Label htmlFor="rp" className="text-xs">Vault passphrase</Label>
+            <Label htmlFor="rp" className="text-xs">Vault password</Label>
             <Input
               id="rp"
               type="password"
@@ -339,7 +339,7 @@ function XpubPanel({
       setXpubs(out);
       setPass("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Wrong passphrase");
+      toast.error(e instanceof Error ? e.message : "Wrong password");
     } finally {
       setBusy(false);
     }
@@ -368,7 +368,7 @@ function XpubPanel({
       {!xpubs ? (
         <>
           <div>
-            <Label htmlFor="xpass" className="text-xs">Vault passphrase</Label>
+            <Label htmlFor="xpass" className="text-xs">Vault password</Label>
             <Input
               id="xpass"
               type="password"
