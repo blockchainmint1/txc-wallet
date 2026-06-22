@@ -1387,7 +1387,7 @@ function WalletScreen({
       {addOpen && (
         <div className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
           <Label htmlFor="addpass" className="text-xs">
-            Re-enter passphrase to derive next {addType === "segwit" ? "SegWit (txc1q…)" : "Legacy (T…)"} address
+            Re-enter password to derive next {addType === "segwit" ? "SegWit (txc1q…)" : "Legacy (T…)"} address
           </Label>
           <Input
             id="addpass"
