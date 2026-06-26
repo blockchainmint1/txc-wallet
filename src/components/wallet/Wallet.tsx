@@ -43,6 +43,7 @@ import {
   buildAndSignSweep,
   signMessage,
   verifyMessage,
+  estimateInputVBytes,
   type AccountKey,
   type AddressType,
   getAccountWif,
