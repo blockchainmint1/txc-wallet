@@ -43,6 +43,7 @@ import {
   buildAndSignSweep,
   signMessage,
   verifyMessage,
+  estimateInputVBytes,
   type AccountKey,
   type AddressType,
   getAccountWif,
@@ -2577,14 +2578,14 @@ function SendPanel({
                       type="button"
                       variant="outline"
                       onClick={() => {
-                        const numInputs = Math.max(1, confirmedUtxos.length);
+                        const numInputs = confirmedUtxos.length;
                         const spendable = confirmedUtxos.reduce((s, u) => s + u.value, 0);
                         const otherSats = recipients.reduce((s, x, idx) => {
                           if (idx === i) return s;
                           try { return s + txcToSats(x.amount || "0"); } catch { return s; }
                         }, 0);
-                        // Add a small safety buffer so coin-selection rounding never tips us over.
-                        const estFee = Math.ceil((10 + 148 * numInputs + 34 * (recipients.length + 1)) * feeRate) + 50;
+                        const inputVB = estimateInputVBytes(account.type) * numInputs;
+                        const estFee = Math.ceil((11 + inputVB + 34 * (recipients.length + 1)) * feeRate) + 50;
                         const max = Math.max(0, spendable - estFee - otherSats);
                         updateRecipient(i, { amount: satsToTxc(max) });
                       }}
