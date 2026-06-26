@@ -498,15 +498,19 @@ function HdSendPanel({
 
   const setMaxFor = (i: number) => {
     if (!pool) return;
-    const allUtxoCount = Array.from(pool.byAddress.values()).reduce((s, l) => s + l.length, 0);
+    const typeByAddress = new Map(group.addresses.map((a) => [a.address, a.type]));
     // Subtract other recipients' amounts so "Max" on row i uses the leftover.
     const otherSats = recipients.reduce((s, r, idx) => {
       if (idx === i || !r.amount.trim()) return s;
       try { return s + txcToSats(r.amount); } catch { return s; }
     }, 0);
-    // Use legacy-input vbytes (148) as a conservative upper bound; add a small
-    // safety buffer so coin-selection rounding never causes "insufficient funds".
-    const estVB = 11 + 148 * allUtxoCount + 34 * (recipients.length + 1);
+    // Fee estimate must match the real signer: per-input vbytes by account type
+    // (legacy ≈148, segwit ≈68) plus a small safety buffer for rounding.
+    const inputVB = Array.from(pool.byAddress.entries()).reduce((sum, [addr, list]) => {
+      const type = typeByAddress.get(addr) ?? "legacy";
+      return sum + estimateInputVBytes(type) * list.length;
+    }, 0);
+    const estVB = 11 + inputVB + 34 * (recipients.length + 1);
     const estFee = Math.ceil(Math.max(estVB * feeRate, 250)) + 50;
     const max = Math.max(0, pool.totalMature - otherSats - estFee);
     updateRecipient(i, { amount: satsToTxc(max) });
