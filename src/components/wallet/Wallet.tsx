@@ -2578,12 +2578,14 @@ function SendPanel({
                       variant="outline"
                       onClick={() => {
                         const numInputs = Math.max(1, confirmedUtxos.length);
+                        const spendable = confirmedUtxos.reduce((s, u) => s + u.value, 0);
                         const otherSats = recipients.reduce((s, x, idx) => {
                           if (idx === i) return s;
                           try { return s + txcToSats(x.amount || "0"); } catch { return s; }
                         }, 0);
-                        const estFee = (10 + 148 * numInputs + 34 * (recipients.length + 1)) * feeRate;
-                        const max = Math.max(0, balance - estFee - otherSats);
+                        // Add a small safety buffer so coin-selection rounding never tips us over.
+                        const estFee = Math.ceil((10 + 148 * numInputs + 34 * (recipients.length + 1)) * feeRate) + 50;
+                        const max = Math.max(0, spendable - estFee - otherSats);
                         updateRecipient(i, { amount: satsToTxc(max) });
                       }}
                       disabled={confirmedUtxos.length === 0}
