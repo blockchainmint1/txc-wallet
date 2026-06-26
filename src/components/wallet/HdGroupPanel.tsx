@@ -503,8 +503,10 @@ function HdSendPanel({
       if (idx === i || !r.amount.trim()) return s;
       try { return s + txcToSats(r.amount); } catch { return s; }
     }, 0);
-    const estVB = 11 + 100 * allUtxoCount + 34 * (recipients.length + 1);
-    const estFee = Math.max(estVB * feeRate, 250);
+    // Use legacy-input vbytes (148) as a conservative upper bound; add a small
+    // safety buffer so coin-selection rounding never causes "insufficient funds".
+    const estVB = 11 + 148 * allUtxoCount + 34 * (recipients.length + 1);
+    const estFee = Math.ceil(Math.max(estVB * feeRate, 250)) + 50;
     const max = Math.max(0, pool.totalMature - otherSats - estFee);
     updateRecipient(i, { amount: satsToTxc(max) });
   };
