@@ -367,8 +367,11 @@ export async function getAccountWif(account: AccountKey): Promise<string> {
 }
 
 /** Conservative vbyte cost for one input of the given type. */
-function inputVBytes(type: AddressType): number {
+export function estimateInputVBytes(type: AddressType): number {
   return type === "segwit" ? 68 : 148;
+}
+function inputVBytes(type: AddressType): number {
+  return estimateInputVBytes(type);
 }
 
 // Build, sign, and broadcast a spend from a single account (1+ recipients).
