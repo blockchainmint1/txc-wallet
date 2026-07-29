@@ -116,8 +116,10 @@ export async function discoverHd(
   opts: { gapLimit?: number; onProgress?: (scanned: number, branch: HdBranch) => void } = {},
 ): Promise<HdDiscoveryResult> {
   const gapLimit = opts.gapLimit ?? DEFAULT_GAP_LIMIT;
-  const external = await walkBranch(mnemonic, type, 0, gapLimit, (n) => opts.onProgress?.(n, 0));
-  const internal = await walkBranch(mnemonic, type, 1, gapLimit, (n) => opts.onProgress?.(n, 1));
+  const ext = await walkBranch(mnemonic, type, 0, gapLimit, (n) => opts.onProgress?.(n, 0));
+  const int = await walkBranch(mnemonic, type, 1, gapLimit, (n) => opts.onProgress?.(n, 1));
+  const external = ext.found;
+  const internal = int.found;
   const externalHighIndex = external.reduce((m, a) => (a.txCount > 0 ? Math.max(m, a.index) : m), -1);
   const internalHighIndex = internal.reduce((m, a) => (a.txCount > 0 ? Math.max(m, a.index) : m), -1);
   const totalConfirmedSats =
@@ -134,5 +136,6 @@ export async function discoverHd(
     internalHighIndex,
     totalConfirmedSats,
     totalUnconfirmedSats,
+    unresolved: [...ext.unresolved, ...int.unresolved],
   };
 }
