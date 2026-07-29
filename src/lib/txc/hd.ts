@@ -34,21 +34,44 @@ export interface HdDiscoveryResult {
   totalConfirmedSats: number;
   /** Sum of unconfirmed sats across every discovered address. */
   totalUnconfirmedSats: number;
+  /** Indices the explorer never answered for — results may be incomplete. */
+  unresolved: { branch: HdBranch; index: number; address: string }[];
 }
 
 export const DEFAULT_GAP_LIMIT = 20;
 
-async function probe(mnemonic: string, type: AddressType, branch: HdBranch, index: number): Promise<HdAddressInfo | null> {
+const PROBE_ATTEMPTS = 4;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+type ProbeResult =
+  | { ok: true; info: HdAddressInfo }
+  | { ok: false; address: string };
+
+async function probe(
+  mnemonic: string,
+  type: AddressType,
+  branch: HdBranch,
+  index: number,
+): Promise<ProbeResult> {
   const address = await deriveHdAddressAt(mnemonic, type, branch, index);
-  try {
-    const info = await esplora.addressInfo(address);
-    const txCount = info.chain_stats.tx_count + info.mempool_stats.tx_count;
-    const { confirmed, unconfirmed } = addressBalanceSats(info);
-    return { branch, index, address, txCount, confirmedSats: confirmed, unconfirmedSats: unconfirmed };
-  } catch {
-    // Treat fetch failures as "unknown but assume empty" — the scan will retry next time.
-    return { branch, index, address, txCount: 0, confirmedSats: 0, unconfirmedSats: 0 };
+  // Retry with backoff: a transient explorer error (429/502/timeout) must never
+  // be mistaken for "this address is unused" — that's how funded addresses get
+  // skipped and balances come up short.
+  for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt++) {
+    try {
+      const info = await esplora.addressInfo(address);
+      const txCount = info.chain_stats.tx_count + info.mempool_stats.tx_count;
+      const { confirmed, unconfirmed } = addressBalanceSats(info);
+      return {
+        ok: true,
+        info: { branch, index, address, txCount, confirmedSats: confirmed, unconfirmedSats: unconfirmed },
+      };
+    } catch {
+      if (attempt < PROBE_ATTEMPTS - 1) await sleep(250 * 2 ** attempt);
+    }
   }
+  return { ok: false, address };
 }
 
 async function walkBranch(
@@ -57,19 +80,22 @@ async function walkBranch(
   branch: HdBranch,
   gapLimit: number,
   onProgress?: (scanned: number) => void,
-): Promise<HdAddressInfo[]> {
+): Promise<{ found: HdAddressInfo[]; unresolved: { branch: HdBranch; index: number; address: string }[] }> {
   const found: HdAddressInfo[] = [];
+  const unresolved: { branch: HdBranch; index: number; address: string }[] = [];
   let consecutiveEmpty = 0;
   let i = 0;
   // Hard upper bound so a misconfigured explorer can't loop forever.
   const HARD_CAP = 1000;
   while (consecutiveEmpty < gapLimit && i < HARD_CAP) {
-    const info = await probe(mnemonic, type, branch, i);
-    if (info) found.push(info);
-    if (info && info.txCount > 0) {
-      consecutiveEmpty = 0;
+    const res = await probe(mnemonic, type, branch, i);
+    if (res.ok) {
+      found.push(res.info);
+      if (res.info.txCount > 0) consecutiveEmpty = 0;
+      else consecutiveEmpty++;
     } else {
-      consecutiveEmpty++;
+      // Unknown, not empty: keep walking without shrinking the gap window.
+      unresolved.push({ branch, index: i, address: res.address });
     }
     i++;
     onProgress?.(i);
@@ -80,8 +106,9 @@ async function walkBranch(
   for (let k = found.length - 1; k >= 0; k--) {
     if (found[k].txCount > 0) { lastUsed = k; break; }
   }
-  return found.slice(0, lastUsed + 1);
+  return { found: found.slice(0, lastUsed + 1), unresolved };
 }
+
 
 export async function discoverHd(
   mnemonic: string,
