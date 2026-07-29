@@ -493,6 +493,12 @@ export function Wallet() {
           updated.extraSeeds = arr;
         }
       }
+      const unresolved = [...legacy.unresolved, ...segwit.unresolved];
+      if (unresolved.length > 0) {
+        toast.warning(
+          `${s.label}: explorer didn't answer for ${unresolved.length} address${unresolved.length === 1 ? "" : "es"} — balances may be incomplete. Run the scan again.`,
+        );
+      }
       results.push({ seedLabel: s.label, legacy, segwit });
     }
     // Save the bumped counts and re-derive.
