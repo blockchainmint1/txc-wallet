@@ -76,10 +76,13 @@ export function TokenDetailSheet({
         </SheetHeader>
 
         <Tabs defaultValue="info" className="mt-4">
-          <TabsList className={`grid w-full ${mintable ? "grid-cols-4" : "grid-cols-2"}`}>
+          <TabsList className={`grid w-full ${mintable ? "grid-cols-5" : "grid-cols-3"}`}>
             <TabsTrigger value="info">Info</TabsTrigger>
             <TabsTrigger value="send">
               <SendIcon className="mr-1 h-3 w-3" /> Send
+            </TabsTrigger>
+            <TabsTrigger value="bulk">
+              <Users className="mr-1 h-3 w-3" /> Bulk
             </TabsTrigger>
             {mintable && (
               <>
@@ -92,6 +95,7 @@ export function TokenDetailSheet({
               </>
             )}
           </TabsList>
+
 
           <TabsContent value="info" className="space-y-2 pt-4 text-sm">
             <InfoRow k="Name" v={property?.name || "—"} />
