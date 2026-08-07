@@ -24,6 +24,8 @@ import {
   canMintBurn,
 } from "@/lib/txc/tokens";
 import { sendToken, mintToken, burnToken } from "@/lib/txc/token-send";
+import { BulkTokenSend } from "./BulkTokenSend";
+
 import { TXC_EXPLORER_TX, TXC_EXPLORER_ADDR } from "@/lib/txc/network";
 import { satsToTxc } from "@/lib/txc/units";
 
