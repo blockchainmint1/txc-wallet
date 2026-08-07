@@ -2,7 +2,7 @@
 // and exposes Send / Mint / Burn actions. Mint+Burn are gated on the
 // connected account being the issuer of a managed property.
 import { useState } from "react";
-import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink } from "lucide-react";
+import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink, Users } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -24,6 +24,8 @@ import {
   canMintBurn,
 } from "@/lib/txc/tokens";
 import { sendToken, mintToken, burnToken } from "@/lib/txc/token-send";
+import { BulkTokenSend } from "./BulkTokenSend";
+
 import { TXC_EXPLORER_TX, TXC_EXPLORER_ADDR } from "@/lib/txc/network";
 import { satsToTxc } from "@/lib/txc/units";
 
@@ -76,10 +78,13 @@ export function TokenDetailSheet({
         </SheetHeader>
 
         <Tabs defaultValue="info" className="mt-4">
-          <TabsList className={`grid w-full ${mintable ? "grid-cols-4" : "grid-cols-2"}`}>
+          <TabsList className={`grid w-full ${mintable ? "grid-cols-5" : "grid-cols-3"}`}>
             <TabsTrigger value="info">Info</TabsTrigger>
             <TabsTrigger value="send">
               <SendIcon className="mr-1 h-3 w-3" /> Send
+            </TabsTrigger>
+            <TabsTrigger value="bulk">
+              <Users className="mr-1 h-3 w-3" /> Bulk
             </TabsTrigger>
             {mintable && (
               <>
@@ -92,6 +97,7 @@ export function TokenDetailSheet({
               </>
             )}
           </TabsList>
+
 
           <TabsContent value="info" className="space-y-2 pt-4 text-sm">
             <InfoRow k="Name" v={property?.name || "—"} />
@@ -150,6 +156,18 @@ export function TokenDetailSheet({
               }}
             />
           </TabsContent>
+
+          <TabsContent value="bulk" className="pt-4">
+            <BulkTokenSend
+              account={account}
+              propertyId={propertyId}
+              divisible={divisible}
+              tokenName={name}
+              balanceRaw={balanceRaw}
+              onDone={() => onAfterAction?.()}
+            />
+          </TabsContent>
+
 
           {mintable && (
             <>
