@@ -2,7 +2,7 @@
 // and exposes Send / Mint / Burn actions. Mint+Burn are gated on the
 // connected account being the issuer of a managed property.
 import { useState } from "react";
-import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink } from "lucide-react";
+import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink, Users } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -154,6 +154,18 @@ export function TokenDetailSheet({
               }}
             />
           </TabsContent>
+
+          <TabsContent value="bulk" className="pt-4">
+            <BulkTokenSend
+              account={account}
+              propertyId={propertyId}
+              divisible={divisible}
+              tokenName={name}
+              balanceRaw={balanceRaw}
+              onDone={() => onAfterAction?.()}
+            />
+          </TabsContent>
+
 
           {mintable && (
             <>
