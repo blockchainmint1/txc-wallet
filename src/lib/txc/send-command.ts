@@ -75,3 +75,52 @@ export function parseSendCommand(text: string): ParsedRecipient[] {
   }
   return out;
 }
+
+// ---------- token (Omni) variant ----------
+// Same grammar as parseSendCommand, but amounts stay human decimal strings
+// because token divisibility (not sats) decides the scaling.
+
+function parseTokenJsonObject(src: string): RecipientRow[] {
+  const obj = JSON.parse(src) as Record<string, number | string>;
+  return Object.entries(obj).map(([address, amt]) => ({
+    address: address.trim(),
+    amount: String(amt).trim(),
+  }));
+}
+
+function assertAmount(a: string, line: string): string {
+  if (!/^\d+(\.\d+)?$/.test(a)) throw new Error(`Bad amount in "${line}"`);
+  return a;
+}
+
+/** Parse a bulk token payout list: JSON object, "addr amount" lines, or a flat stream. */
+export function parseTokenSendCommand(text: string): RecipientRow[] {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("Empty list");
+
+  if (trimmed.startsWith("{")) return parseTokenJsonObject(trimmed);
+  const jsonBlock = extractJsonObject(trimmed);
+  if (jsonBlock) return parseTokenJsonObject(jsonBlock);
+
+  if (trimmed.includes("\n")) {
+    return trimmed
+      .split(/\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split(/[\s,]+/).filter(Boolean);
+        if (/^(send|sendtoaddress|sendmany|omni_send)$/i.test(parts[0])) parts.shift();
+        if (parts.length < 2) throw new Error(`Bad line: "${line}"`);
+        return { address: parts[0], amount: assertAmount(parts[1], line) };
+      });
+  }
+
+  const tokens = trimmed.split(/[\s,]+/).filter(Boolean);
+  if (/^(send|sendtoaddress|sendmany|omni_send)$/i.test(tokens[0])) tokens.shift();
+  if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
+  const out: RecipientRow[] = [];
+  for (let i = 0; i < tokens.length; i += 2) {
+    out.push({ address: tokens[i], amount: assertAmount(tokens[i + 1], tokens.slice(i, i + 2).join(" ")) });
+  }
+  return out;
+}
