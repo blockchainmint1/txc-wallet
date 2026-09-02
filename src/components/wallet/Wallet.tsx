@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from "react";
 import QRCode from "qrcode";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { Button } from "@/components/ui/button";
@@ -1759,6 +1759,7 @@ function AccountPanel({
   const [loading, setLoading] = useState(true);
   const usd = useTxcPrice();
   const [counterpart, setCounterpart] = useState<{ type: AddressType; address: string } | null>(null);
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -1782,9 +1783,14 @@ function AccountPanel({
       setInfo(next);
       setBalance(addressBalanceSats(next));
       setTxs(history);
+      hasDataRef.current = true;
     } catch (e) {
       devError(e);
-      toast.error("Failed to load chain data");
+      // Only bother the user when we have nothing on screen yet — background
+      // refreshes that hit an explorer blip just keep the last good data.
+      if (!hasDataRef.current) {
+        toast.error("Explorer unreachable — retrying automatically");
+      }
     } finally {
       setLoading(false);
     }
