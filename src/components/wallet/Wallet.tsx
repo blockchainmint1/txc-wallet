@@ -1783,6 +1783,7 @@ function AccountPanel({
       setInfo(next);
       setBalance(addressBalanceSats(next));
       setTxs(history);
+      hasDataRef.current = true;
     } catch (e) {
       devError(e);
       // Only bother the user when we have nothing on screen yet — background
