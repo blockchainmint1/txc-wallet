@@ -42,11 +42,38 @@ export interface Tx {
   status: { confirmed: boolean; block_height?: number; block_time?: number };
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${TXC_API_BASE}${path}`);
-  if (!res.ok) throw new Error(`Esplora ${path} ${res.status}`);
-  const ct = res.headers.get("content-type") || "";
-  return (ct.includes("application/json") ? res.json() : res.text()) as Promise<T>;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Explorer reads are retried with jittered backoff. The public Esplora node
+ * intermittently answers 429/502/504 or drops the connection; a single blip
+ * used to surface as "Failed to load chain data" in the UI.
+ */
+async function get<T>(path: string, attempts = 4): Promise<T> {
+  let lastError: unknown;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(`${TXC_API_BASE}${path}`, {
+        signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(20_000)
+          : undefined,
+      });
+      if (!res.ok) {
+        const retryable = res.status === 429 || res.status >= 500;
+        const err = new Error(`Esplora ${path} ${res.status}`);
+        if (!retryable || i === attempts - 1) throw err;
+        lastError = err;
+      } else {
+        const ct = res.headers.get("content-type") || "";
+        return (ct.includes("application/json") ? res.json() : res.text()) as Promise<T>;
+      }
+    } catch (e) {
+      lastError = e;
+      if (i === attempts - 1) throw e;
+    }
+    await sleep(400 * 2 ** i + Math.random() * 250);
+  }
+  throw lastError instanceof Error ? lastError : new Error(`Esplora ${path} failed`);
 }
 
 // Per-session cache: coinbase-ness of a tx never changes.
