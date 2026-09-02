@@ -1784,7 +1784,11 @@ function AccountPanel({
       setTxs(history);
     } catch (e) {
       devError(e);
-      toast.error("Failed to load chain data");
+      // Only bother the user when we have nothing on screen yet — background
+      // refreshes that hit an explorer blip just keep the last good data.
+      if (!hasDataRef.current) {
+        toast.error("Explorer unreachable — retrying automatically");
+      }
     } finally {
       setLoading(false);
     }
