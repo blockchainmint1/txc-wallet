@@ -1759,6 +1759,7 @@ function AccountPanel({
   const [loading, setLoading] = useState(true);
   const usd = useTxcPrice();
   const [counterpart, setCounterpart] = useState<{ type: AddressType; address: string } | null>(null);
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
