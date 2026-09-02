@@ -23,7 +23,11 @@ export const TXC_DECIMALS = 8;
 export const TXC_DUST_SATS = 10_000;
 export const TXC_DEFAULT_FEE_RATE = 5; // sat/vB, padded above the 1 sat/vB the explorer suggests
 
-export const TXC_API_BASE = "https://mempool.texitcoin.org/api";
+// All chain calls go through the same-origin proxy at /api/esplora, which
+// forwards to the indexer configured in the TXC_MEMPOOL secret server-side
+// (fallback: public mempool.texitcoin.org). Client code never talks to the
+// upstream directly.
+export const TXC_API_BASE = "/api/esplora";
 export const TXC_EXPLORER_TX = (txid: string) =>
   `https://mempool.texitcoin.org/tx/${txid}`;
 export const TXC_EXPLORER_ADDR = (addr: string) =>
