@@ -956,7 +956,7 @@ function HdSendPanel({
         <p className="text-center text-[11px] text-muted-foreground">
           {selectedToken
             ? "Tokens move from the single address that holds them; the TXC dust + fee come from that address too."
-            : "Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address."}
+            : "Picks UTXOs largest-first across every address in this wallet. Change returns to the address that contributed the most input."}
         </p>
       </CardContent>
     </Card>
