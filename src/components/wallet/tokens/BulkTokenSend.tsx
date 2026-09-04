@@ -236,7 +236,9 @@ export function BulkTokenSend({
 
       <Button
         onClick={run}
-        disabled={busy || parsed.list.length === 0 || !!parsed.error || overBalance}
+        disabled={
+          busy || parsed.list.length === 0 || !!parsed.error || overBalance || segwitCount > 0
+        }
         className="w-full"
       >
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <SendIcon className="mr-2 h-4 w-4" />}
