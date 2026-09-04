@@ -22,6 +22,7 @@ import {
   type TokenVisibility,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+import { fetchTokenUsdPrice, tokenUsdValue, formatUsd } from "@/lib/txc/price";
 
 import type { AccountKey } from "@/lib/txc/wallet";
 import { TokenDetailSheet } from "./TokenDetailSheet";
