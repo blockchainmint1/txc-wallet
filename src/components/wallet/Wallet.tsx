@@ -30,6 +30,7 @@ import {
   saveVault,
   wipeVault,
   type VaultPayload,
+  type HdPathEntry,
 } from "@/lib/txc/storage";
 import {
   generateMnemonic,
@@ -569,6 +570,7 @@ export function Wallet() {
         updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
         updated.changeDerivedCount = Math.max(updated.changeDerivedCount ?? 0, legacy.internalHighIndex + 1);
         updated.segwitChangeDerivedCount = Math.max(updated.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1);
+        updated.extraPaths = mergePaths(updated.extraPaths);
       } else {
         const arr = [...(updated.extraSeeds ?? [])];
         const entry = arr[s.seedKey];
@@ -579,17 +581,41 @@ export function Wallet() {
             segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
             changeDerivedCount: Math.max(entry.changeDerivedCount ?? 0, legacy.internalHighIndex + 1),
             segwitChangeDerivedCount: Math.max(entry.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1),
+            extraPaths: mergePaths(entry.extraPaths),
           };
           updated.extraSeeds = arr;
         }
       }
+      // Same seed, other wallets: probe common foreign derivation bases and
+      // adopt any that actually hold history, so their funds show up here.
+      const foreign = await discoverForeignPaths(s.mnemonic);
+      const pathEntries: HdPathEntry[] = foreign.map((f) => ({
+        base: f.candidate.base,
+        type: f.candidate.type,
+        externalCount: f.externalHighIndex + 1,
+        changeCount: f.internalHighIndex + 1,
+        label: f.candidate.label,
+      }));
+      const mergePaths = (existing: HdPathEntry[] | undefined): HdPathEntry[] => {
+        const map = new Map<string, HdPathEntry>();
+        for (const e of existing ?? []) map.set(`${e.base}|${e.type}`, e);
+        for (const e of pathEntries) {
+          const k = `${e.base}|${e.type}`;
+          const prev = map.get(k);
+          map.set(k, prev
+            ? { ...prev, externalCount: Math.max(prev.externalCount, e.externalCount), changeCount: Math.max(prev.changeCount, e.changeCount) }
+            : e);
+        }
+        return [...map.values()].filter((e) => e.externalCount > 0 || e.changeCount > 0);
+      };
+
       const unresolved = [...legacy.unresolved, ...segwit.unresolved];
       if (unresolved.length > 0) {
         toast.warning(
           `${s.label}: explorer didn't answer for ${unresolved.length} address${unresolved.length === 1 ? "" : "es"} — balances may be incomplete. Run the scan again.`,
         );
       }
-      results.push({ seedLabel: s.label, legacy, segwit });
+      results.push({ seedLabel: s.label, legacy, segwit, foreign });
     }
     // Save the bumped counts and re-derive.
     const newBlob = await encryptJson(updated, passphrase);
