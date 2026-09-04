@@ -62,7 +62,7 @@ import { copySensitive } from "@/lib/txc/clipboard";
 import { recordFailure, recordSuccess, remainingLockMs } from "@/lib/txc/throttle";
 import { decryptLegacyBackup } from "@/lib/txc/legacy-backup";
 import { loadArchived, setArchived as persistArchived } from "@/lib/txc/archive";
-import { loadLabels, saveLabel } from "@/lib/txc/labels";
+import { loadLabels, saveLabel, loadWalletNames, saveWalletName } from "@/lib/txc/labels";
 import { useContacts, upsertContact, getContact, type Contact } from "@/lib/txc/contacts";
 import { ContactsDialog } from "@/components/wallet/ContactsDialog";
 import { SettingsDialog } from "@/components/wallet/SettingsDialog";
