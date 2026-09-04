@@ -1724,6 +1724,7 @@ function WalletScreen({
         onOpenChange={setContactsOpen}
         ownLabelByAddress={ownLabelByAddress}
       />
+      <WatchOnlyDialog open={watchOpen} onOpenChange={setWatchOpen} />
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
