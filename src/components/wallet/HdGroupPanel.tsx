@@ -481,6 +481,54 @@ function HdSendPanel({
   const [busy, setBusy] = useState(false);
   const [scanningIdx, setScanningIdx] = useState<number | null>(null);
   const [pool, setPool] = useState<MatureUtxoBag | null>(null);
+  // Pooled Omni tokens held anywhere in this HD wallet, so a token can be sent
+  // straight from here instead of drilling into the holding address.
+  const [tokens, setTokens] = useState<AggregatedToken[]>([]);
+  const [tokenId, setTokenId] = useState<number | null>(null);
+  const selectedToken = tokens.find((t) => t.propertyId === tokenId) ?? null;
+
+  const reloadTokens = useCallback(async () => {
+    try {
+      const perAddr = await Promise.all(
+        group.addresses.map(async (acct) => {
+          try {
+            const res = await omniGetAllBalances({ data: { address: acct.address } });
+            return { address: acct.address, balances: res.data ?? [] };
+          } catch {
+            return { address: acct.address, balances: [] };
+          }
+        }),
+      );
+      const agg = new Map<number, AggregatedToken>();
+      for (const p of perAddr) {
+        for (const b of p.balances) {
+          const raw = omniBalanceToRawUnits(b.balance);
+          if (raw <= 0n) continue;
+          const cur = agg.get(b.propertyid);
+          if (cur) {
+            cur.totalRaw += raw;
+            cur.holders.push({ address: p.address, raw: raw.toString() });
+          } else {
+            agg.set(b.propertyid, {
+              propertyId: b.propertyid,
+              property: null,
+              totalRaw: raw,
+              holders: [{ address: p.address, raw: raw.toString() }],
+            });
+          }
+        }
+      }
+      const list = Array.from(agg.values());
+      await Promise.all(list.map(async (r) => {
+        r.property = await getProperty(r.propertyId).catch(() => null);
+      }));
+      setTokens(list);
+    } catch (e) {
+      devError(e);
+    }
+  }, [group.addresses]);
+
+  useEffect(() => { reloadTokens(); }, [reloadTokens]);
 
   useEffect(() => {
     esplora.feeRates().then((r) => {
