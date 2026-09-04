@@ -1803,15 +1803,20 @@ function HdScanDialog({
 
         {result && (
           <div className="max-h-[60vh] space-y-4 overflow-y-auto">
-            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
-              <div>External-branch confirmed total: <span className="font-mono">{formatTxc(totalConfirmed)} TXC</span></div>
-              {totalInternal > 0 && (
-                <div className="mt-1 text-amber-500">
-                  Change-branch holdings (not yet spendable from this wallet):{" "}
-                  <span className="font-mono">{formatTxc(totalInternal)} TXC</span>
-                </div>
-              )}
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs space-y-1">
+              <div>
+                Total confirmed found: <span className="font-mono">{formatTxc(totalConfirmed)}</span>
+              </div>
+              <div className="text-muted-foreground">
+                Receive branch (/0): <span className="font-mono">{formatTxc(totalExternal)}</span>
+                {" · "}
+                Change branch (/1): <span className="font-mono">{formatTxc(totalInternal)}</span>
+              </div>
+              <div className="text-muted-foreground">
+                Both branches are derived into your account list, so all of this is spendable.
+              </div>
             </div>
+
             {result.seeds.map((s, idx) => (
               <div key={idx} className="space-y-2">
                 <div className="text-sm font-semibold">{s.seedLabel}</div>
