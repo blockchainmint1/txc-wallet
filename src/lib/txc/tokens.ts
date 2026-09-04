@@ -1,6 +1,6 @@
 // Token visibility model + property metadata cache.
 // Pure client-side helpers; the RPC calls live in src/lib/omni.functions.ts.
-import { formatOmniAmount } from "./omni";
+import { formatOmniAmount, toOmniUnits } from "./omni";
 import { omniGetProperty, type OmniProperty } from "@/lib/omni.functions";
 
 const STORAGE_KEY = "txc.token.visibility";
