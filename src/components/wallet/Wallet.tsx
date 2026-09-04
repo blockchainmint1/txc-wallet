@@ -1748,17 +1748,26 @@ function HdScanDialog({
   result: HdScanSummary | null;
   onRun: () => void;
 }) {
-  const totalConfirmed = result?.seeds.reduce(
-    (n, s) => n + s.legacy.totalConfirmedSats + s.segwit.totalConfirmedSats,
+  const sumBranch = (entries: { confirmedSats: number }[]) =>
+    entries.reduce((m, a) => m + a.confirmedSats, 0);
+  const totalExternal = result?.seeds.reduce(
+    (n, s) =>
+      n +
+      sumBranch(s.legacy.external) +
+      sumBranch(s.segwit.external) +
+      s.foreign.reduce((m, f) => m + sumBranch(f.external), 0),
     0,
   ) ?? 0;
   const totalInternal = result?.seeds.reduce(
     (n, s) =>
       n +
-      s.legacy.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0) +
-      s.segwit.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0),
+      sumBranch(s.legacy.internal) +
+      sumBranch(s.segwit.internal) +
+      s.foreign.reduce((m, f) => m + sumBranch(f.internal), 0),
     0,
   ) ?? 0;
+  const totalConfirmed = totalExternal + totalInternal;
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
