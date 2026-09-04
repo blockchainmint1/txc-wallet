@@ -62,7 +62,7 @@ import { copySensitive } from "@/lib/txc/clipboard";
 import { recordFailure, recordSuccess, remainingLockMs } from "@/lib/txc/throttle";
 import { decryptLegacyBackup } from "@/lib/txc/legacy-backup";
 import { loadArchived, setArchived as persistArchived } from "@/lib/txc/archive";
-import { loadLabels, saveLabel } from "@/lib/txc/labels";
+import { loadLabels, saveLabel, loadWalletNames, saveWalletName } from "@/lib/txc/labels";
 import { useContacts, upsertContact, getContact, type Contact } from "@/lib/txc/contacts";
 import { ContactsDialog } from "@/components/wallet/ContactsDialog";
 import { SettingsDialog } from "@/components/wallet/SettingsDialog";
@@ -128,13 +128,13 @@ function buildAggregateRows(accounts: AccountKey[], showIndividual: boolean): Ac
       rows.push(addrs[0]);
       continue;
     }
-    const groupLabel = seedKey === "primary"
+    const groupLabel = loadWalletNames()[seedKey] ?? (seedKey === "primary"
       ? "Primary Wallet"
       : (() => {
           // Use the longest common label prefix (extras carry "Label #N").
           const base = addrs[0].label.replace(/\s+(sw)?#\d+$/, "").trim();
           return base || "HD Wallet";
-        })();
+        })());
     const first = addrs[0];
     const aggregate: AggregateAccountKey = {
       index: -2,
@@ -191,11 +191,29 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
       devError(`Failed to import ${imp.label}:`, e);
     }
   }
-  const labels = loadLabels();
-  for (const a of list) {
-    if (labels[a.address]) a.label = labels[a.address];
-  }
+  applyAccountLabels(list);
   return list;
+}
+
+/**
+ * Apply browser-local naming to freshly derived accounts. Per-address custom
+ * labels win; otherwise a wallet-level name (keyed by seedKey) replaces the
+ * seed-derived label prefix while keeping any "#N" / "sw#N" index suffix.
+ */
+function applyAccountLabels(list: AccountKey[]): void {
+  const labels = loadLabels();
+  const walletNames = loadWalletNames();
+  for (const a of list) {
+    if (labels[a.address]) {
+      a.label = labels[a.address];
+      continue;
+    }
+    const wn = a.seedKey ? walletNames[a.seedKey] : undefined;
+    if (wn) {
+      const m = a.label.match(/^(.*?)(\s+sw?#\d+)$/);
+      a.label = m ? `${wn}${m[2]}` : wn;
+    }
+  }
 }
 
 
@@ -446,6 +464,18 @@ export function Wallet() {
     );
   };
 
+  // Rename a whole wallet (every address derived from one seed). Stored
+  // unencrypted by seedKey; per-address custom labels still take precedence.
+  const renameWallet = (seedKey: string, name: string) => {
+    saveWalletName(seedKey, name);
+    setSession((s) => {
+      if (!s) return s;
+      const accounts = s.accounts.map((ac) => ({ ...ac }));
+      applyAccountLabels(accounts);
+      return { ...s, accounts };
+    });
+  };
+
   /**
    * Walk every seed in the vault with BIP44 gap-limit discovery, find any
    * addresses with on-chain activity that aren't yet in the visible account
@@ -586,6 +616,7 @@ export function Wallet() {
             onRevealWif={revealWif}
             onRevealXpubs={revealXpubs}
             onRenameAccount={renameAccount}
+            onRenameWallet={renameWallet}
             onScanHd={scanHd}
           />
         )}
@@ -1063,6 +1094,7 @@ function WalletScreen({
   onRevealWif,
   onRevealXpubs,
   onRenameAccount,
+  onRenameWallet,
   onScanHd,
 }: {
   session: WalletSession;
@@ -1074,6 +1106,7 @@ function WalletScreen({
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
   onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
+  onRenameWallet: (seedKey: string, name: string) => void;
   onScanHd: (passphrase: string) => Promise<HdScanSummary>;
 }) {
   const { accounts, hasMnemonic } = session;
@@ -1286,8 +1319,13 @@ function WalletScreen({
                     value={renameValue}
                     onChange={(e) => setRenameValue(e.target.value)}
                     onBlur={() => {
-                      if (renameValue.trim() && renameValue.trim() !== a.label) {
-                        onRenameAccount(a.address, renameValue.trim());
+                      const v = renameValue.trim();
+                      if (v && v !== a.label) {
+                        // Aggregate HD rows rename the whole wallet (all
+                        // derived addresses); individual rows rename just
+                        // that address.
+                        if (isAggregate(a) && a.seedKey) onRenameWallet(a.seedKey, v);
+                        else onRenameAccount(a.address, v);
                       }
                       setRenamingAddress(null);
                     }}
@@ -1308,7 +1346,7 @@ function WalletScreen({
                       setRenameValue(a.label);
                       setRenamingAddress(a.address);
                     }}
-                    title="Double-click to rename"
+                    title={isAggregate(a) ? "Double-click to rename wallet" : "Double-click to rename address"}
                   >
                     {a.label}
                   </span>
