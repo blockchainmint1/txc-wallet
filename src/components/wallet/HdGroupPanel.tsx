@@ -767,7 +767,40 @@ function HdSendPanel({
           </div>
         )}
 
-        <div className="flex rounded-md bg-muted p-1 text-xs">
+        {tokens.length > 0 && (
+          <div className="space-y-1">
+            <Label className="text-xs">Asset</Label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTokenId(null)}
+                className={`rounded-md border px-2.5 py-1 text-xs ${tokenId === null ? "border-foreground bg-muted font-medium" : "border-border text-muted-foreground"}`}
+              >
+                TXC
+              </button>
+              {tokens.map((t) => (
+                <button
+                  key={t.propertyId}
+                  type="button"
+                  onClick={() => { setTokenId(t.propertyId); setMode("wizard"); setRecipients((rs) => [rs[0] ?? { address: "", amount: "" }]); }}
+                  className={`rounded-md border px-2.5 py-1 text-xs ${tokenId === t.propertyId ? "border-foreground bg-muted font-medium" : "border-border text-muted-foreground"}`}
+                  title={`#${t.propertyId} · ${formatTokenAmount(t.totalRaw.toString(), t.property)}`}
+                >
+                  {omniTokenLabel(t.property, t.propertyId)}
+                </button>
+              ))}
+            </div>
+            {selectedToken && (
+              <p className="text-[11px] text-muted-foreground">
+                Balance {formatTokenAmount(selectedToken.totalRaw.toString(), selectedToken.property)}{" "}
+                {omniTokenLabel(selectedToken.property, selectedToken.propertyId)} · legacy{" "}
+                <span className="font-mono">T…</span> recipients only, one per transaction.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className={`flex rounded-md bg-muted p-1 text-xs ${selectedToken ? "hidden" : ""}`}>
           <button
             type="button"
             className={`flex-1 rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
