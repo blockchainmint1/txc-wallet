@@ -838,7 +838,7 @@ function HdSendPanel({
                     <Input
                       value={r.address}
                       onChange={(e) => updateRecipient(i, { address: e.target.value })}
-                      placeholder="T… or txc1q…"
+                      placeholder={selectedToken ? "T… (legacy only)" : "T… or txc1q…"}
                       className="font-mono text-xs sm:text-sm"
                     />
                     <Button
