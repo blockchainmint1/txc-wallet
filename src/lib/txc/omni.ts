@@ -284,3 +284,19 @@ export function parseOmniScriptHex(hex: string): OmniPayload | null {
 
   return null;
 }
+
+// ---------- recipient rules ----------
+
+/**
+ * Omni picks the *reference* (recipient) address from the transaction outputs,
+ * and its parser only understands legacy P2PKH / P2SH scripts. A bech32
+ * (txc1…) output is invisible to it: the TXC tx confirms and the dust lands,
+ * but the token transfer is never applied — the tokens stay with the sender or
+ * are effectively lost. Token sends must always target a `T…` address.
+ */
+export function isOmniCompatibleAddress(address: string): boolean {
+  return !/^txc1/i.test((address ?? "").trim());
+}
+
+export const OMNI_SEGWIT_ERROR =
+  "Omni tokens can't be sent to a txc1… (segwit) address — the token layer only reads legacy addresses, so the transfer would not be applied. Ask the recipient for their T… address.";
