@@ -119,6 +119,21 @@ export function getCachedProperty(propertyId: number): OmniProperty | null | und
   return propertyCache.get(propertyId);
 }
 
+// ---------- token price feeds ----------
+
+/**
+ * How to price a token in USD, per property ID.
+ * - fixed: a pegged token whose USD value is constant (e.g. a stablecoin).
+ * - cmc:   look the token up on CoinMarketCap by slug.
+ * Tokens not listed here have no known price — the UI shows no fiat value.
+ */
+export type TokenPriceFeed = { type: "fixed"; usd: number } | { type: "cmc"; slug: string };
+
+export const TOKEN_PRICE_FEEDS: Record<number, TokenPriceFeed> = {
+  // TSD (#39) — USD-pegged stable token.
+  39: { type: "fixed", usd: 1 },
+};
+
 // ---------- display helpers ----------
 
 /**
