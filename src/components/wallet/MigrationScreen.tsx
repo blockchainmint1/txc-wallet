@@ -784,7 +784,7 @@ export function MigrationScreen({ onDone }: Props) {
                             <dd>
                               {sourceAddrCount} address
                               {sourceAddrCount === 1 ? "" : "es"} ·{" "}
-                              <strong>{formatTxc(totalIn)} TXC</strong>{" "}
+                              <strong>{formatTxc(totalIn)}</strong>{" "}
                               confirmed
                             </dd>
                             <dt className="text-muted-foreground">To:</dt>
@@ -799,7 +799,7 @@ export function MigrationScreen({ onDone }: Props) {
                               Net to new wallet:
                             </dt>
                             <dd>
-                              <strong>{formatTxc(estNet)} TXC</strong>
+                              <strong>{formatTxc(estNet)}</strong>
                             </dd>
                           </dl>
                           <Button
@@ -859,7 +859,7 @@ export function MigrationScreen({ onDone }: Props) {
                   <div>
                     Sent{" "}
                     <strong>
-                      {formatTxc(sweepInfo.amountSats ?? 0)} TXC
+                      {formatTxc(sweepInfo.amountSats ?? 0)}
                     </strong>{" "}
                     to your new wallet (fee {sweepInfo.feeSats} sats).
                   </div>

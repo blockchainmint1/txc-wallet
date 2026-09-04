@@ -240,7 +240,7 @@ export function HdGroupPanel({
               </CardTitle>
               {totals.unconfirmed !== 0 && (
                 <div className="mt-1 text-xs text-amber-500">
-                  {totals.unconfirmed > 0 ? "+" : ""}{formatTxc(totals.unconfirmed)} TXC pending
+                  {totals.unconfirmed > 0 ? "+" : ""}{formatTxc(totals.unconfirmed)} pending
                 </div>
               )}
               {usdRate != null && (

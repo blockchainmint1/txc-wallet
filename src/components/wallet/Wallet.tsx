@@ -1876,7 +1876,7 @@ function HdBranchTable({ label, entries, dim }: { label: string; entries: HdDisc
               <div className="text-muted-foreground">index {a.index} · {a.txCount} tx</div>
             </div>
             <div className="shrink-0 text-right font-mono tabular-nums">
-              <div>{formatTxc(a.confirmedSats)} TXC</div>
+              <div>{formatTxc(a.confirmedSats)}</div>
               {a.unconfirmedSats > 0 && (
                 <div className="text-amber-500">+{formatTxc(a.unconfirmedSats)} pending</div>
               )}
