@@ -1026,6 +1026,16 @@ function CreateOrImportScreen({
                 onChange={(e) => setImportValue(e.target.value)}
                 className="font-mono text-sm"
               />
+              <div className="mt-2">
+                <QrScanButton
+                  label="Scan QR"
+                  title="Scan a seed phrase or WIF QR code"
+                  onResult={(text) => {
+                    setImportValue(text.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:/, "").trim());
+                    toast.success("QR scanned");
+                  }}
+                />
+              </div>
             </div>
           </TabsContent>
 
