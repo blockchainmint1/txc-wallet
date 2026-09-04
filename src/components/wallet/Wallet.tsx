@@ -35,6 +35,7 @@ import {
   generateMnemonic,
   validateMnemonic,
   deriveAccount,
+  deriveHdAccountAt,
   deriveSeedXpubs,
   importWif,
   validateTxcAddress,
@@ -172,6 +173,16 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
       const a = await deriveAccount(vault.mnemonic, i, "segwit");
       list.push({ ...a, seedKey: "primary" });
     }
+    // Change-branch (/1) addresses hold real funds after any send — they must
+    // be part of the account list or their balance goes missing.
+    for (let i = 0; i < (vault.changeDerivedCount ?? 0); i++) {
+      const a = await deriveHdAccountAt(vault.mnemonic, "legacy", 1, i);
+      list.push({ ...a, seedKey: "primary" });
+    }
+    for (let i = 0; i < (vault.segwitChangeDerivedCount ?? 0); i++) {
+      const a = await deriveHdAccountAt(vault.mnemonic, "segwit", 1, i);
+      list.push({ ...a, seedKey: "primary" });
+    }
   }
   for (const [si, s] of (vault.extraSeeds ?? []).entries()) {
     for (let i = 0; i < Math.max(1, s.derivedCount); i++) {
@@ -181,6 +192,14 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
     for (let i = 0; i < (s.segwitDerivedCount ?? 0); i++) {
       const acct = await deriveAccount(s.mnemonic, i, "segwit");
       list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label, seedKey: `extra:${si}` });
+    }
+    for (let i = 0; i < (s.changeDerivedCount ?? 0); i++) {
+      const acct = await deriveHdAccountAt(s.mnemonic, "legacy", 1, i);
+      list.push({ ...acct, label: s.label ? `${s.label} change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
+    }
+    for (let i = 0; i < (s.segwitChangeDerivedCount ?? 0); i++) {
+      const acct = await deriveHdAccountAt(s.mnemonic, "segwit", 1, i);
+      list.push({ ...acct, label: s.label ? `${s.label} sw change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
   }
   for (const [ii, imp] of (vault.imported ?? []).entries()) {
@@ -511,6 +530,8 @@ export function Wallet() {
       if (s.seedKey === "primary") {
         updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
         updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
+        updated.changeDerivedCount = Math.max(updated.changeDerivedCount ?? 0, legacy.internalHighIndex + 1);
+        updated.segwitChangeDerivedCount = Math.max(updated.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1);
       } else {
         const arr = [...(updated.extraSeeds ?? [])];
         const entry = arr[s.seedKey];
@@ -519,6 +540,8 @@ export function Wallet() {
             ...entry,
             derivedCount: Math.max(entry.derivedCount ?? 0, legacy.externalHighIndex + 1),
             segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
+            changeDerivedCount: Math.max(entry.changeDerivedCount ?? 0, legacy.internalHighIndex + 1),
+            segwitChangeDerivedCount: Math.max(entry.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1),
           };
           updated.extraSeeds = arr;
         }
@@ -1682,7 +1705,7 @@ function HdScanDialog({
           <DialogDescription>
             Walks every seed in this vault and asks the explorer which derived addresses have on-chain
             activity (BIP44 gap-limit of 20). Used external addresses get added to your account list automatically.
-            Change-branch (internal) addresses are listed for reference — spending from them lands in a follow-up update.
+            Change-branch (internal) addresses with activity are added too, so their balances count and can be spent.
           </DialogDescription>
         </DialogHeader>
 
