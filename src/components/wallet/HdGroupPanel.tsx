@@ -63,8 +63,10 @@ import type { OmniProperty } from "@/lib/omni.functions";
 import {
   getProperty,
   formatTokenAmount,
+  omniBalanceToRawUnits,
   tokenLabel as omniTokenLabel,
 } from "@/lib/txc/tokens";
+
 
 
 export interface HdGroup {
