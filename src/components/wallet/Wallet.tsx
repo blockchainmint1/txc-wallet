@@ -36,6 +36,7 @@ import {
   validateMnemonic,
   deriveAccount,
   deriveHdAccountAt,
+  deriveHdAccountAtBase,
   deriveSeedXpubs,
   importWif,
   validateTxcAddress,
@@ -73,11 +74,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
-import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+import { discoverHd, discoverForeignPaths, type HdDiscoveryResult, type HdPathResult } from "@/lib/txc/hd";
 import { HdGroupPanel, type HdGroup } from "@/components/wallet/HdGroupPanel";
 
 export interface HdScanSummary {
-  seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+  seeds: {
+    seedLabel: string;
+    legacy: HdDiscoveryResult;
+    segwit: HdDiscoveryResult;
+    /** Funded derivation paths found outside this wallet's native base. */
+    foreign: HdPathResult[];
+  }[];
 }
 
 // Persisted "show individual HD addresses" toggle (off = aggregate HD rows).
@@ -162,6 +169,30 @@ interface WalletSession {
   derivedCount: number;
 }
 
+/**
+ * Derive every address on a foreign derivation path the scanner discovered
+ * (same seed, different coin type / account index used by another wallet).
+ */
+async function derivePathEntries(
+  mnemonic: string,
+  entries: HdPathEntry[] | undefined,
+  seedKey: string,
+): Promise<AccountKey[]> {
+  const out: AccountKey[] = [];
+  for (const e of entries ?? []) {
+    const tag = e.label || e.base;
+    for (let i = 0; i < e.externalCount; i++) {
+      const a = await deriveHdAccountAtBase(mnemonic, e.base, e.type, 0, i, `${tag} #${i + 1}`);
+      out.push({ ...a, seedKey });
+    }
+    for (let i = 0; i < e.changeCount; i++) {
+      const a = await deriveHdAccountAtBase(mnemonic, e.base, e.type, 1, i, `${tag} change#${i + 1}`);
+      out.push({ ...a, seedKey });
+    }
+  }
+  return out;
+}
+
 async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
   const list: AccountKey[] = [];
   if (vault.mnemonic) {
@@ -183,6 +214,9 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
       const a = await deriveHdAccountAt(vault.mnemonic, "segwit", 1, i);
       list.push({ ...a, seedKey: "primary" });
     }
+    for (const a of await derivePathEntries(vault.mnemonic, vault.extraPaths, "primary")) {
+      list.push(a);
+    }
   }
   for (const [si, s] of (vault.extraSeeds ?? []).entries()) {
     for (let i = 0; i < Math.max(1, s.derivedCount); i++) {
@@ -200,6 +234,9 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
     for (let i = 0; i < (s.segwitChangeDerivedCount ?? 0); i++) {
       const acct = await deriveHdAccountAt(s.mnemonic, "segwit", 1, i);
       list.push({ ...acct, label: s.label ? `${s.label} sw change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
+    }
+    for (const acct of await derivePathEntries(s.mnemonic, s.extraPaths, `extra:${si}`)) {
+      list.push(acct);
     }
   }
   for (const [ii, imp] of (vault.imported ?? []).entries()) {
