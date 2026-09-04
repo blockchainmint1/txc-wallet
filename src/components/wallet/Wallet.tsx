@@ -1767,7 +1767,9 @@ function HdScanDialog({
           <DialogTitle>Scan HD addresses</DialogTitle>
           <DialogDescription>
             Walks every seed in this vault and asks the explorer which derived addresses have on-chain
-            activity (BIP44 gap-limit of 20). Used external addresses get added to your account list automatically.
+            activity (BIP44 gap-limit of 20). It also probes common derivation paths other wallets use with the
+            same seed (different coin types and account indexes) and adopts any that hold history. Used external
+            addresses get added to your account list automatically.
             Change-branch (internal) addresses with activity are added too, so their balances count and can be spent.
           </DialogDescription>
         </DialogHeader>
@@ -1784,7 +1786,8 @@ function HdScanDialog({
               autoFocus
             />
             <p className="text-[11px] text-muted-foreground">
-              The scan makes one HTTP request per probed address. With the default gap limit this is roughly 20–40 calls per branch.
+              The scan makes one HTTP request per probed address: the native paths plus a quick peek at ~26 alternate
+            derivation paths. It can take a minute.
             </p>
           </div>
         )}
@@ -1807,6 +1810,16 @@ function HdScanDialog({
                 <HdBranchTable label="Legacy change (/1)" entries={s.legacy.internal} dim />
                 <HdBranchTable label="SegWit external (/0)" entries={s.segwit.external} />
                 <HdBranchTable label="SegWit change (/1)" entries={s.segwit.internal} dim />
+                {s.foreign.map((f) => (
+                  <div key={f.candidate.base} className="space-y-2 rounded-md border border-primary/40 p-2">
+                    <div className="text-xs font-semibold text-primary">
+                      Other wallet path found: {f.candidate.label}{" "}
+                      <span className="font-mono text-[10px] text-muted-foreground">{f.candidate.base}</span>
+                    </div>
+                    <HdBranchTable label={`${f.candidate.base}/0 (receive)`} entries={f.external} />
+                    <HdBranchTable label={`${f.candidate.base}/1 (change)`} entries={f.internal} dim />
+                  </div>
+                ))}
               </div>
             ))}
           </div>
