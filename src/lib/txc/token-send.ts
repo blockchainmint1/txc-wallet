@@ -14,6 +14,8 @@ import {
   buildOmniGrantScript,
   buildOmniRevokeScript,
   toOmniUnits,
+  isOmniCompatibleAddress,
+  OMNI_SEGWIT_ERROR,
 } from "@/lib/txc/omni";
 import { TXC_DUST_SATS, TXC_DEFAULT_FEE_RATE } from "@/lib/txc/network";
 

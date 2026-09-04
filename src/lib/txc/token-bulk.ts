@@ -15,7 +15,12 @@ import {
   type AccountKey,
 } from "@/lib/txc/wallet";
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
-import { buildOmniSimpleSendScript, toOmniUnits } from "@/lib/txc/omni";
+import {
+  buildOmniSimpleSendScript,
+  toOmniUnits,
+  isOmniCompatibleAddress,
+  OMNI_SEGWIT_ERROR,
+} from "@/lib/txc/omni";
 import { TXC_DUST_SATS, TXC_DEFAULT_FEE_RATE } from "@/lib/txc/network";
 
 export interface BulkTokenRecipient {
