@@ -83,6 +83,8 @@ export function BulkTokenSend({
     }
   })();
   const overBalance = totals.units !== null && totals.units > balanceUnits;
+  // Omni only reads legacy outputs — segwit recipients would silently lose the transfer.
+  const segwitCount = parsed.list.filter((r) => /^txc1/i.test(r.address.trim())).length;
 
   const run = async () => {
     const list = parsed.list;
