@@ -736,7 +736,7 @@ function HdSendPanel({
         `${recipientLines}\n\n` +
         `Spending ${utxoCount} UTXO${utxoCount > 1 ? "s" : ""} from ${addrCount} address${addrCount > 1 ? "es" : ""}.\n` +
         `Network fee: ${satsToTxc(feeSats)} TXC (${feeRate} sat/vB)\n` +
-         `Change → ${changeAddress}\n\nProceed?`,
+        `Change → ${changeAddress}\n\nProceed?`,
       )) {
         return;
       }
