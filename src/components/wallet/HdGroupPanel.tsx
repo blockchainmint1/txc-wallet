@@ -875,18 +875,35 @@ function HdSendPanel({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setMaxFor(i)}
-                      disabled={!pool || pool.totalMature === 0}
+                      onClick={() =>
+                        selectedToken
+                          ? updateRecipient(i, {
+                              amount: formatTokenAmount(
+                                selectedToken.totalRaw.toString(),
+                                selectedToken.property,
+                              ),
+                            })
+                          : setMaxFor(i)
+                      }
+                      disabled={selectedToken ? false : !pool || pool.totalMature === 0}
                     >
                       Max
                     </Button>
                   </div>
+                  {selectedToken && /^txc1/i.test(r.address.trim()) && (
+                    <p className="text-[11px] text-destructive">
+                      That&apos;s a segwit (txc1…) address — the Omni layer can&apos;t read it, so the
+                      token transfer would never be applied. Ask for a T… address.
+                    </p>
+                  )}
                 </div>
               );
             })}
-            <Button type="button" variant="outline" size="sm" onClick={addRecipient} className="w-full">
-              <Plus className="mr-1 h-4 w-4" /> Add recipient
-            </Button>
+            {!selectedToken && (
+              <Button type="button" variant="outline" size="sm" onClick={addRecipient} className="w-full">
+                <Plus className="mr-1 h-4 w-4" /> Add recipient
+              </Button>
+            )}
           </div>
         )}
 
