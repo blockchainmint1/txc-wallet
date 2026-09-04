@@ -83,6 +83,8 @@ export function BulkTokenSend({
     }
   })();
   const overBalance = totals.units !== null && totals.units > balanceUnits;
+  // Omni only reads legacy outputs — segwit recipients would silently lose the transfer.
+  const segwitCount = parsed.list.filter((r) => /^txc1/i.test(r.address.trim())).length;
 
   const run = async () => {
     const list = parsed.list;
@@ -145,7 +147,7 @@ export function BulkTokenSend({
             onChange={(e) => setCommand(e.target.value)}
             rows={7}
             spellCheck={false}
-            placeholder={'T… 250\ntxc1q… 1250.50\n\nor {"T…": 250, "txc1q…": 1250.5}'}
+            placeholder={'T… 250\nT… 1250.50\n\nor {"T…": 250, "T…": 1250.5}'}
             className="font-mono text-xs"
           />
         </TabsContent>
@@ -158,7 +160,7 @@ export function BulkTokenSend({
                 onChange={(e) =>
                   setRows((rs) => rs.map((x, j) => (j === i ? { ...x, address: e.target.value } : x)))
                 }
-                placeholder="T… or txc1q…"
+                placeholder="T… (legacy only)"
                 className="min-w-0 flex-1 font-mono text-xs"
               />
               <Input
@@ -208,6 +210,12 @@ export function BulkTokenSend({
           {overBalance && (
             <p className="pt-1 text-destructive">Total exceeds your token balance.</p>
           )}
+          {segwitCount > 0 && (
+            <p className="pt-1 text-destructive">
+              {segwitCount} segwit (txc1…) recipient{segwitCount === 1 ? "" : "s"} in this list —
+              Omni can&apos;t deliver tokens to those. Replace them with T… addresses.
+            </p>
+          )}
           {parsed.list.length > MEMPOOL_CHAIN_LIMIT && (
             <p className="pt-1 text-amber-600 dark:text-amber-400">
               Over {MEMPOOL_CHAIN_LIMIT} payouts may hit the node&apos;s unconfirmed-chain limit.
@@ -228,7 +236,9 @@ export function BulkTokenSend({
 
       <Button
         onClick={run}
-        disabled={busy || parsed.list.length === 0 || !!parsed.error || overBalance}
+        disabled={
+          busy || parsed.list.length === 0 || !!parsed.error || overBalance || segwitCount > 0
+        }
         className="w-full"
       >
         {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <SendIcon className="mr-2 h-4 w-4" />}

@@ -15,7 +15,12 @@ import {
   type AccountKey,
 } from "@/lib/txc/wallet";
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
-import { buildOmniSimpleSendScript, toOmniUnits } from "@/lib/txc/omni";
+import {
+  buildOmniSimpleSendScript,
+  toOmniUnits,
+  isOmniCompatibleAddress,
+  OMNI_SEGWIT_ERROR,
+} from "@/lib/txc/omni";
 import { TXC_DUST_SATS, TXC_DEFAULT_FEE_RATE } from "@/lib/txc/network";
 
 export interface BulkTokenRecipient {
@@ -65,6 +70,10 @@ export async function validateBulkTokenList(
     const ok = await validateTxcAddress(addr);
     if (!ok) {
       errors.push(`Invalid address: ${r.address}`);
+      continue;
+    }
+    if (!isOmniCompatibleAddress(addr)) {
+      errors.push(`${addr} is a segwit (txc1…) address — ${OMNI_SEGWIT_ERROR}`);
       continue;
     }
     let units = 0n;

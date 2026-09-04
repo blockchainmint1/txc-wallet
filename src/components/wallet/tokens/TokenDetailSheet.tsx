@@ -293,9 +293,15 @@ function ActionForm({
             id="to"
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            placeholder="T… or txc1q…"
+            placeholder="T… (legacy only)"
             className="font-mono text-xs"
           />
+          {/^txc1/i.test(to.trim()) && (
+            <p className="text-[11px] text-destructive">
+              Segwit (txc1…) addresses can&apos;t receive Omni tokens — the transfer would never be
+              applied. Ask for a T… address.
+            </p>
+          )}
         </div>
       )}
       <div className="space-y-1">

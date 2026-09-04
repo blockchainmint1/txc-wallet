@@ -66,6 +66,8 @@ import {
   omniBalanceToRawUnits,
   tokenLabel as omniTokenLabel,
 } from "@/lib/txc/tokens";
+import { sendToken } from "@/lib/txc/token-send";
+import { isOmniCompatibleAddress, OMNI_SEGWIT_ERROR, toOmniUnits } from "@/lib/txc/omni";
 
 
 
@@ -479,6 +481,54 @@ function HdSendPanel({
   const [busy, setBusy] = useState(false);
   const [scanningIdx, setScanningIdx] = useState<number | null>(null);
   const [pool, setPool] = useState<MatureUtxoBag | null>(null);
+  // Pooled Omni tokens held anywhere in this HD wallet, so a token can be sent
+  // straight from here instead of drilling into the holding address.
+  const [tokens, setTokens] = useState<AggregatedToken[]>([]);
+  const [tokenId, setTokenId] = useState<number | null>(null);
+  const selectedToken = tokens.find((t) => t.propertyId === tokenId) ?? null;
+
+  const reloadTokens = useCallback(async () => {
+    try {
+      const perAddr = await Promise.all(
+        group.addresses.map(async (acct) => {
+          try {
+            const res = await omniGetAllBalances({ data: { address: acct.address } });
+            return { address: acct.address, balances: res.data ?? [] };
+          } catch {
+            return { address: acct.address, balances: [] };
+          }
+        }),
+      );
+      const agg = new Map<number, AggregatedToken>();
+      for (const p of perAddr) {
+        for (const b of p.balances) {
+          const raw = omniBalanceToRawUnits(b.balance);
+          if (raw <= 0n) continue;
+          const cur = agg.get(b.propertyid);
+          if (cur) {
+            cur.totalRaw += raw;
+            cur.holders.push({ address: p.address, raw: raw.toString() });
+          } else {
+            agg.set(b.propertyid, {
+              propertyId: b.propertyid,
+              property: null,
+              totalRaw: raw,
+              holders: [{ address: p.address, raw: raw.toString() }],
+            });
+          }
+        }
+      }
+      const list = Array.from(agg.values());
+      await Promise.all(list.map(async (r) => {
+        r.property = await getProperty(r.propertyId).catch(() => null);
+      }));
+      setTokens(list);
+    } catch (e) {
+      devError(e);
+    }
+  }, [group.addresses]);
+
+  useEffect(() => { reloadTokens(); }, [reloadTokens]);
 
   useEffect(() => {
     esplora.feeRates().then((r) => {
@@ -518,9 +568,68 @@ function HdSendPanel({
     updateRecipient(i, { amount: satsToTxc(max) });
   };
 
+  const sendTokenFromPool = async () => {
+    const tok = selectedToken;
+    if (!tok) return;
+    const label = omniTokenLabel(tok.property, tok.propertyId);
+    const divisible = tok.property?.divisible ?? true;
+    const r = recipients[0];
+    if (!r?.address.trim() || !r?.amount.trim()) {
+      throw new Error("Recipient address and amount are required");
+    }
+    const to = normalizeTxcAddress(r.address);
+    const ok = await validateTxcAddress(to);
+    if (!ok) throw new Error(`Invalid address: ${r.address}`);
+    if (!isOmniCompatibleAddress(to)) throw new Error(OMNI_SEGWIT_ERROR);
+
+    const units = toOmniUnits(r.amount.trim(), divisible ? 8 : 0);
+    if (units <= 0n) throw new Error("Amount must be greater than zero");
+    if (units > tok.totalRaw) {
+      throw new Error(`Not enough ${label} in this wallet (have ${formatTokenAmount(tok.totalRaw.toString(), tok.property)})`);
+    }
+
+    // Omni balances can't be pooled across inputs: one Class-C transaction
+    // moves tokens only from the address that signs it. Use the single holder
+    // that covers the full amount.
+    const accountByAddr = new Map(group.addresses.map((a) => [a.address, a]));
+    const holder = [...tok.holders]
+      .sort((a, b) => (BigInt(b.raw) > BigInt(a.raw) ? 1 : -1))
+      .find((h) => BigInt(h.raw) >= units && accountByAddr.has(h.address));
+    if (!holder) {
+      throw new Error(
+        `${label} is split across ${tok.holders.length} addresses and no single address holds ${r.amount}. Omni sends can't combine addresses — send smaller amounts, or consolidate the token first.`,
+      );
+    }
+    const account = accountByAddr.get(holder.address)!;
+
+    if (!confirm(
+      `Send ${r.amount} ${label} (#${tok.propertyId})\nto ${to}\nfrom ${holder.address}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
+    )) return;
+
+    const res = await sendToken({
+      account,
+      propertyId: tok.propertyId,
+      divisible,
+      amount: r.amount.trim(),
+      to,
+      feeRate,
+    });
+    toast.success(`${label} sent`, {
+      description: res.txid,
+      action: { label: "View", onClick: () => window.open(TXC_EXPLORER_TX(res.txid), "_blank") },
+    });
+    setRecipients([{ address: "", amount: "" }]);
+    onSent();
+    reloadTokens();
+  };
+
   const send = async () => {
     setBusy(true);
     try {
+      if (selectedToken) {
+        await sendTokenFromPool();
+        return;
+      }
       // 1) Build outputs from current mode.
       let outputs: { address: string; amountSats: number }[];
       if (mode === "command") {
@@ -658,7 +767,40 @@ function HdSendPanel({
           </div>
         )}
 
-        <div className="flex rounded-md bg-muted p-1 text-xs">
+        {tokens.length > 0 && (
+          <div className="space-y-1">
+            <Label className="text-xs">Asset</Label>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTokenId(null)}
+                className={`rounded-md border px-2.5 py-1 text-xs ${tokenId === null ? "border-foreground bg-muted font-medium" : "border-border text-muted-foreground"}`}
+              >
+                TXC
+              </button>
+              {tokens.map((t) => (
+                <button
+                  key={t.propertyId}
+                  type="button"
+                  onClick={() => { setTokenId(t.propertyId); setMode("wizard"); setRecipients((rs) => [rs[0] ?? { address: "", amount: "" }]); }}
+                  className={`rounded-md border px-2.5 py-1 text-xs ${tokenId === t.propertyId ? "border-foreground bg-muted font-medium" : "border-border text-muted-foreground"}`}
+                  title={`#${t.propertyId} · ${formatTokenAmount(t.totalRaw.toString(), t.property)}`}
+                >
+                  {omniTokenLabel(t.property, t.propertyId)}
+                </button>
+              ))}
+            </div>
+            {selectedToken && (
+              <p className="text-[11px] text-muted-foreground">
+                Balance {formatTokenAmount(selectedToken.totalRaw.toString(), selectedToken.property)}{" "}
+                {omniTokenLabel(selectedToken.property, selectedToken.propertyId)} · legacy{" "}
+                <span className="font-mono">T…</span> recipients only, one per transaction.
+              </p>
+            )}
+          </div>
+        )}
+
+        <div className={`flex rounded-md bg-muted p-1 text-xs ${selectedToken ? "hidden" : ""}`}>
           <button
             type="button"
             className={`flex-1 rounded px-3 py-1 ${mode === "wizard" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
@@ -696,7 +838,7 @@ function HdSendPanel({
                     <Input
                       value={r.address}
                       onChange={(e) => updateRecipient(i, { address: e.target.value })}
-                      placeholder="T… or txc1q…"
+                      placeholder={selectedToken ? "T… (legacy only)" : "T… or txc1q…"}
                       className="font-mono text-xs sm:text-sm"
                     />
                     <Button
@@ -733,18 +875,35 @@ function HdSendPanel({
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => setMaxFor(i)}
-                      disabled={!pool || pool.totalMature === 0}
+                      onClick={() =>
+                        selectedToken
+                          ? updateRecipient(i, {
+                              amount: formatTokenAmount(
+                                selectedToken.totalRaw.toString(),
+                                selectedToken.property,
+                              ),
+                            })
+                          : setMaxFor(i)
+                      }
+                      disabled={selectedToken ? false : !pool || pool.totalMature === 0}
                     >
                       Max
                     </Button>
                   </div>
+                  {selectedToken && /^txc1/i.test(r.address.trim()) && (
+                    <p className="text-[11px] text-destructive">
+                      That&apos;s a segwit (txc1…) address — the Omni layer can&apos;t read it, so the
+                      token transfer would never be applied. Ask for a T… address.
+                    </p>
+                  )}
                 </div>
               );
             })}
-            <Button type="button" variant="outline" size="sm" onClick={addRecipient} className="w-full">
-              <Plus className="mr-1 h-4 w-4" /> Add recipient
-            </Button>
+            {!selectedToken && (
+              <Button type="button" variant="outline" size="sm" onClick={addRecipient} className="w-full">
+                <Plus className="mr-1 h-4 w-4" /> Add recipient
+              </Button>
+            )}
           </div>
         )}
 
@@ -778,10 +937,15 @@ function HdSendPanel({
 
         <Button className="w-full" onClick={send} disabled={busy}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          <Send className="mr-2 h-4 w-4" /> Send from HD wallet
+          <Send className="mr-2 h-4 w-4" />{" "}
+          {selectedToken
+            ? `Send ${omniTokenLabel(selectedToken.property, selectedToken.propertyId)}`
+            : "Send from HD wallet"}
         </Button>
         <p className="text-center text-[11px] text-muted-foreground">
-          Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address.
+          {selectedToken
+            ? "Tokens move from the single address that holds them; the TXC dust + fee come from that address too."
+            : "Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address."}
         </p>
       </CardContent>
     </Card>
