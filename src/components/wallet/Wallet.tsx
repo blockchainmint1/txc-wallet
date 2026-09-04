@@ -14,6 +14,8 @@ import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, Scan
 import { loadOrder, saveOrder, applyOrder } from "@/lib/txc/order";
 
 import { LegacyMigrationCard } from "@/components/wallet/LegacyMigrationCard";
+import { QrScanButton } from "@/components/wallet/QrScanButton";
+import { WatchOnlyDialog } from "@/components/wallet/WatchOnlyDialog";
 import { MigrationScreen } from "@/components/wallet/MigrationScreen";
 import { hasLegacyWalletData } from "@/lib/txc/legacy-import";
 import { isMigrationDone } from "@/lib/txc/legacy-detect";
@@ -1024,6 +1026,16 @@ function CreateOrImportScreen({
                 onChange={(e) => setImportValue(e.target.value)}
                 className="font-mono text-sm"
               />
+              <div className="mt-2">
+                <QrScanButton
+                  label="Scan QR"
+                  title="Scan a seed phrase or WIF QR code"
+                  onResult={(text) => {
+                    setImportValue(text.replace(/^[a-zA-Z][a-zA-Z0-9+\-.]*:/, "").trim());
+                    toast.success("QR scanned");
+                  }}
+                />
+              </div>
             </div>
           </TabsContent>
 
@@ -1235,6 +1247,7 @@ function WalletScreen({
   const [mobileListOpen, setMobileListOpen] = useState(false);
   const [sweepOpen, setSweepOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "xpub" | "tokens">("backup");
   const [settingsAddress, setSettingsAddress] = useState<string | undefined>(undefined);
@@ -1608,6 +1621,14 @@ function WalletScreen({
         >
           <BookUser className="h-3.5 w-3.5" /> Address Book
         </button>
+        <button
+          type="button"
+          onClick={() => setWatchOpen(true)}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
+          title="Watch-only: scan a coin QR or enter a 6-character Asset ID"
+        >
+          <Eye className="h-3.5 w-3.5" /> Watch-Only
+        </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {hasMnemonic && (
@@ -1703,6 +1724,7 @@ function WalletScreen({
         onOpenChange={setContactsOpen}
         ownLabelByAddress={ownLabelByAddress}
       />
+      <WatchOnlyDialog open={watchOpen} onOpenChange={setWatchOpen} />
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
