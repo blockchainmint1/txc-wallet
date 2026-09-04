@@ -1,7 +1,7 @@
 // Token detail sheet — opens when a token row is tapped. Shows metadata
 // and exposes Send / Mint / Burn actions. Mint+Burn are gated on the
 // connected account being the issuer of a managed property.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink, Users } from "lucide-react";
 import {
   Sheet,
