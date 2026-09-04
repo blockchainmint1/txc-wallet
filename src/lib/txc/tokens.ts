@@ -7,7 +7,8 @@ const STORAGE_KEY = "txc.token.visibility";
 
 // Built-in allowlist of "real" property IDs that always show in Curated mode.
 // Extend as you bless new tokens. (TXC native is implicit — it's not an Omni property.)
-export const BUILTIN_ALLOWLIST: number[] = [];
+// #39 = TSD (TEXIT Stable Dollar).
+export const BUILTIN_ALLOWLIST: number[] = [39];
 
 export interface TokenVisibility {
   /** Property IDs that show up in Curated mode even if you don't own them. */
@@ -26,8 +27,11 @@ export function loadVisibility(): TokenVisibility {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return emptyVisibility();
     const parsed = JSON.parse(raw) as Partial<TokenVisibility>;
+    const stored = Array.isArray(parsed.allowlist) ? parsed.allowlist.filter((n) => Number.isInteger(n)) : [];
+    // Always union in the built-in allowlist so newly blessed tokens appear
+    // for users who already have a saved list from before the token existed.
     return {
-      allowlist: Array.isArray(parsed.allowlist) ? parsed.allowlist.filter((n) => Number.isInteger(n)) : [...BUILTIN_ALLOWLIST],
+      allowlist: [...new Set([...BUILTIN_ALLOWLIST, ...stored])],
       hiddenPerAccount: parsed.hiddenPerAccount && typeof parsed.hiddenPerAccount === "object"
         ? parsed.hiddenPerAccount as Record<string, number[]>
         : {},
@@ -114,6 +118,21 @@ export async function getProperty(propertyId: number): Promise<OmniProperty | nu
 export function getCachedProperty(propertyId: number): OmniProperty | null | undefined {
   return propertyCache.get(propertyId);
 }
+
+// ---------- token price feeds ----------
+
+/**
+ * How to price a token in USD, per property ID.
+ * - fixed: a pegged token whose USD value is constant (e.g. a stablecoin).
+ * - cmc:   look the token up on CoinMarketCap by slug.
+ * Tokens not listed here have no known price — the UI shows no fiat value.
+ */
+export type TokenPriceFeed = { type: "fixed"; usd: number } | { type: "cmc"; slug: string };
+
+export const TOKEN_PRICE_FEEDS: Record<number, TokenPriceFeed> = {
+  // TSD (#39) — USD-pegged stable token.
+  39: { type: "fixed", usd: 1 },
+};
 
 // ---------- display helpers ----------
 

@@ -1,7 +1,7 @@
 // Token detail sheet — opens when a token row is tapped. Shows metadata
 // and exposes Send / Mint / Burn actions. Mint+Burn are gated on the
 // connected account being the issuer of a managed property.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Send as SendIcon, Sparkles, Flame, ExternalLink, Users } from "lucide-react";
 import {
   Sheet,
@@ -23,6 +23,7 @@ import {
   tokenLabel,
   canMintBurn,
 } from "@/lib/txc/tokens";
+import { fetchTokenUsdPrice, tokenUsdValue, formatUsd } from "@/lib/txc/price";
 import { sendToken, mintToken, burnToken } from "@/lib/txc/token-send";
 import { BulkTokenSend } from "./BulkTokenSend";
 
@@ -53,6 +54,14 @@ export function TokenDetailSheet({
   const divisible = property?.divisible ?? true;
   const owned = property?.issuer === account.address;
   const mintable = canMintBurn(property, account.address);
+  const [usdPrice, setUsdPrice] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetchTokenUsdPrice(propertyId).then((p) => { if (!cancelled) setUsdPrice(p); });
+    return () => { cancelled = true; };
+  }, [open, propertyId]);
+  const usdValue = tokenUsdValue(balanceRaw, divisible, usdPrice);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -74,6 +83,9 @@ export function TokenDetailSheet({
           </SheetTitle>
           <SheetDescription>
             Balance: <span className="font-mono">{amount}</span>
+            {usdValue != null && (
+              <span className="ml-2 text-muted-foreground">≈ {formatUsd(usdValue)}</span>
+            )}
           </SheetDescription>
         </SheetHeader>
 

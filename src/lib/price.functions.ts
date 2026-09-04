@@ -18,6 +18,48 @@ const TTL_MS = 60_000;
 // TEXITcoin listing on CoinMarketCap.
 const CMC_SLUG = "texitcoin";
 
+const slugCache = new Map<string, { at: number; usd: number | null }>();
+
+async function fetchCmcUsd(slug: string): Promise<number | null> {
+  const hit = slugCache.get(slug);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.usd;
+  const key = process.env.CMC_API_KEY;
+  if (!key) return null;
+  try {
+    const res = await fetch(
+      `https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?slug=${encodeURIComponent(slug)}&convert=USD`,
+      { headers: { "X-CMC_PRO_API_KEY": key, Accept: "application/json" } },
+    );
+    if (!res.ok) {
+      console.error(`[cmc] quotes failed for ${slug}: HTTP ${res.status}`);
+      return hit?.usd ?? null;
+    }
+    const j = (await res.json()) as {
+      data?: Record<string, { quote?: { USD?: { price?: number } } }>;
+    };
+    const first = j.data ? Object.values(j.data)[0] : undefined;
+    const usd = first?.quote?.USD?.price;
+    const valid = typeof usd === "number" && isFinite(usd) && usd > 0;
+    const value = valid ? usd : null;
+    slugCache.set(slug, { at: Date.now(), usd: value });
+    return value ?? hit?.usd ?? null;
+  } catch (e) {
+    console.error(`[cmc] quotes error for ${slug}:`, e);
+    return hit?.usd ?? null;
+  }
+}
+
+/** USD price for an arbitrary CMC-listed token, by slug. Null when unlisted. */
+export const getTokenUsdPrice = createServerFn({ method: "GET" })
+  .inputValidator((data) => {
+    const slug = (data as { slug?: unknown })?.slug;
+    if (typeof slug !== "string" || !/^[a-z0-9-]{1,64}$/.test(slug)) {
+      throw new Error("invalid slug");
+    }
+    return { slug };
+  })
+  .handler(async ({ data }): Promise<number | null> => fetchCmcUsd(data.slug));
+
 export const getTxcPrice = createServerFn({ method: "GET" }).handler(
   async (): Promise<PriceSnapshot | null> => {
     if (cached && Date.now() - cached.at < TTL_MS) return cached.data;

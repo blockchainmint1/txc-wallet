@@ -22,6 +22,7 @@ import {
   type TokenVisibility,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+import { fetchTokenUsdPrice, tokenUsdValue, formatUsd } from "@/lib/txc/price";
 
 import type { AccountKey } from "@/lib/txc/wallet";
 import { TokenDetailSheet } from "./TokenDetailSheet";
@@ -199,6 +200,13 @@ function TokenRow({
   const amount = formatTokenAmount(row.raw, row.property);
   const owned = row.property?.issuer === address;
   const mintable = canMintBurn(row.property, address);
+  const [usdPrice, setUsdPrice] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchTokenUsdPrice(row.propertyId).then((p) => { if (!cancelled) setUsdPrice(p); });
+    return () => { cancelled = true; };
+  }, [row.propertyId]);
+  const usdValue = tokenUsdValue(row.raw, row.property?.divisible ?? true, usdPrice);
   return (
     <div
       className={`flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm transition hover:border-foreground/30 ${
@@ -231,7 +239,14 @@ function TokenRow({
             </div>
           )}
         </div>
-        <div className="shrink-0 text-right font-mono text-sm tabular-nums">{amount}</div>
+        <div className="shrink-0 text-right">
+          <div className="font-mono text-sm tabular-nums">{amount}</div>
+          {usdValue != null && (
+            <div className="text-[10px] tabular-nums text-muted-foreground">
+              ≈ {formatUsd(usdValue)}
+            </div>
+          )}
+        </div>
       </button>
       <Button
         size="sm"
