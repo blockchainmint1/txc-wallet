@@ -1748,17 +1748,26 @@ function HdScanDialog({
   result: HdScanSummary | null;
   onRun: () => void;
 }) {
-  const totalConfirmed = result?.seeds.reduce(
-    (n, s) => n + s.legacy.totalConfirmedSats + s.segwit.totalConfirmedSats,
+  const sumBranch = (entries: { confirmedSats: number }[]) =>
+    entries.reduce((m, a) => m + a.confirmedSats, 0);
+  const totalExternal = result?.seeds.reduce(
+    (n, s) =>
+      n +
+      sumBranch(s.legacy.external) +
+      sumBranch(s.segwit.external) +
+      s.foreign.reduce((m, f) => m + sumBranch(f.external), 0),
     0,
   ) ?? 0;
   const totalInternal = result?.seeds.reduce(
     (n, s) =>
       n +
-      s.legacy.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0) +
-      s.segwit.internal.reduce((m, a) => m + a.confirmedSats + a.unconfirmedSats, 0),
+      sumBranch(s.legacy.internal) +
+      sumBranch(s.segwit.internal) +
+      s.foreign.reduce((m, f) => m + sumBranch(f.internal), 0),
     0,
   ) ?? 0;
+  const totalConfirmed = totalExternal + totalInternal;
+
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -1794,15 +1803,20 @@ function HdScanDialog({
 
         {result && (
           <div className="max-h-[60vh] space-y-4 overflow-y-auto">
-            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs">
-              <div>External-branch confirmed total: <span className="font-mono">{formatTxc(totalConfirmed)} TXC</span></div>
-              {totalInternal > 0 && (
-                <div className="mt-1 text-amber-500">
-                  Change-branch holdings (not yet spendable from this wallet):{" "}
-                  <span className="font-mono">{formatTxc(totalInternal)} TXC</span>
-                </div>
-              )}
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs space-y-1">
+              <div>
+                Total confirmed found: <span className="font-mono">{formatTxc(totalConfirmed)}</span>
+              </div>
+              <div className="text-muted-foreground">
+                Receive branch (/0): <span className="font-mono">{formatTxc(totalExternal)}</span>
+                {" · "}
+                Change branch (/1): <span className="font-mono">{formatTxc(totalInternal)}</span>
+              </div>
+              <div className="text-muted-foreground">
+                Both branches are derived into your account list, so all of this is spendable.
+              </div>
             </div>
+
             {result.seeds.map((s, idx) => (
               <div key={idx} className="space-y-2">
                 <div className="text-sm font-semibold">{s.seedLabel}</div>
@@ -1862,7 +1876,7 @@ function HdBranchTable({ label, entries, dim }: { label: string; entries: HdDisc
               <div className="text-muted-foreground">index {a.index} · {a.txCount} tx</div>
             </div>
             <div className="shrink-0 text-right font-mono tabular-nums">
-              <div>{formatTxc(a.confirmedSats)} TXC</div>
+              <div>{formatTxc(a.confirmedSats)}</div>
               {a.unconfirmedSats > 0 && (
                 <div className="text-amber-500">+{formatTxc(a.unconfirmedSats)} pending</div>
               )}
