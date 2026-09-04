@@ -1588,14 +1588,14 @@ function WalletScreen({
     <>
       <NetworkStatsCard accountCount={accounts.length} importedCount={importedCount} />
       <div className="mb-6 flex items-stretch gap-2">
-        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-5">
         <button
           type="button"
           onClick={() => { setAddType("legacy"); setAddOpen(true); setImportOpen(false); }}
           className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
           title="Derive next Legacy (T…) address from your seed"
         >
-          <Plus className="h-3.5 w-3.5" /> Add Legacy Address
+          <Plus className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Add Legacy</span>
         </button>
         <button
           type="button"
@@ -1603,7 +1603,7 @@ function WalletScreen({
           className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
           title="Derive next SegWit (txc1q…) address from your seed"
         >
-          <Plus className="h-3.5 w-3.5" /> Add SegWit Address
+          <Plus className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Add SegWit</span>
         </button>
         <button
           type="button"
@@ -1611,15 +1611,7 @@ function WalletScreen({
           className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
           title="Import another seed or WIF"
         >
-          <KeyRound className="h-3.5 w-3.5" /> Import Seed / WIF
-        </button>
-        <button
-          type="button"
-          onClick={() => setContactsOpen(true)}
-          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
-          title="Address book"
-        >
-          <BookUser className="h-3.5 w-3.5" /> Address Book
+          <KeyRound className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Import Seed/WIF</span>
         </button>
         <button
           type="button"
@@ -1627,7 +1619,15 @@ function WalletScreen({
           className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
           title="Watch-only: scan a coin QR or enter a 6-character Asset ID"
         >
-          <Eye className="h-3.5 w-3.5" /> Watch-Only
+          <Eye className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Watch-Only</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setContactsOpen(true)}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
+          title="Address book"
+        >
+          <BookUser className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Address Book</span>
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
