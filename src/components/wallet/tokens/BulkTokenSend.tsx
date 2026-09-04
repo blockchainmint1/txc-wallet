@@ -158,7 +158,7 @@ export function BulkTokenSend({
                 onChange={(e) =>
                   setRows((rs) => rs.map((x, j) => (j === i ? { ...x, address: e.target.value } : x)))
                 }
-                placeholder="T… or txc1q…"
+                placeholder="T… (legacy only)"
                 className="min-w-0 flex-1 font-mono text-xs"
               />
               <Input
