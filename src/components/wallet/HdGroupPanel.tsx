@@ -937,10 +937,15 @@ function HdSendPanel({
 
         <Button className="w-full" onClick={send} disabled={busy}>
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          <Send className="mr-2 h-4 w-4" /> Send from HD wallet
+          <Send className="mr-2 h-4 w-4" />{" "}
+          {selectedToken
+            ? `Send ${omniTokenLabel(selectedToken.property, selectedToken.propertyId)}`
+            : "Send from HD wallet"}
         </Button>
         <p className="text-center text-[11px] text-muted-foreground">
-          Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address.
+          {selectedToken
+            ? "Tokens move from the single address that holds them; the TXC dust + fee come from that address too."
+            : "Picks UTXOs largest-first across every address in this wallet. Change goes to your current receive address."}
         </p>
       </CardContent>
     </Card>

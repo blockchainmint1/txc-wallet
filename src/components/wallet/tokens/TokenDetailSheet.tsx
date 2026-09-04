@@ -293,7 +293,7 @@ function ActionForm({
             id="to"
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            placeholder="T… or txc1q…"
+            placeholder="T… (legacy only)"
             className="font-mono text-xs"
           />
         </div>
