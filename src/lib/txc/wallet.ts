@@ -251,6 +251,56 @@ export async function deriveHdAddressAt(
 }
 
 /**
+ * Derive an address at an ARBITRARY account base path, e.g. "m/44'/0'/0'".
+ * Other wallets sharing the same seed often use a different coin type or
+ * account index; this lets us find and spend those funds too.
+ */
+export async function deriveHdAddressAtBase(
+  mnemonic: string,
+  accountBase: string,
+  type: AddressType,
+  branch: 0 | 1,
+  index: number,
+): Promise<string> {
+  const { bitcoin, BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  const root = BIP32.fromSeed(seed, TXC_NETWORK);
+  const child = root.derivePath(`${accountBase}/${branch}/${index}`);
+  return addressFor(bitcoin, child.publicKey, type);
+}
+
+/** Signing-capable counterpart of deriveHdAddressAtBase(). */
+export async function deriveHdAccountAtBase(
+  mnemonic: string,
+  accountBase: string,
+  type: AddressType,
+  branch: 0 | 1,
+  index: number,
+  label?: string,
+): Promise<AccountKey> {
+  const { bitcoin, BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  const root = BIP32.fromSeed(seed, TXC_NETWORK);
+  const child = root.derivePath(`${accountBase}/${branch}/${index}`);
+  if (!child.privateKey) throw new Error("No private key derived");
+  const pubkey = child.publicKey;
+  const address = addressFor(bitcoin, pubkey, type);
+  const branchTag = branch === 1 ? " change" : "";
+  return {
+    index,
+    label: label ?? `${accountBase}/${branch}/${index}`,
+    address,
+    type,
+    publicKey: pubkey,
+    getSigner: async () => ({
+      publicKey: pubkey,
+      privateKey: child.privateKey!,
+      sign: (hash) => child.sign(hash),
+    }),
+  };
+}
+
+/**
  * Like deriveAccount() but explicit about both branch (external/internal) and
  * index. Returns a signing-capable AccountKey. Used when promoting a
  * discovered address (e.g. an internal change address holding funds) into a

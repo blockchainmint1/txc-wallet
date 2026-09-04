@@ -2,6 +2,21 @@ import type { EncryptedBlob } from "./crypto";
 
 const KEY = "txc-wallet-vault-v1";
 
+/**
+ * A derivation path discovered outside this wallet's native base (e.g. the
+ * same seed used in another wallet under a different coin type or account).
+ */
+export interface HdPathEntry {
+  /** Account base path, e.g. "m/44'/0'/0'". */
+  base: string;
+  type: "legacy" | "segwit";
+  /** Number of external (/0) addresses to derive. */
+  externalCount: number;
+  /** Number of change (/1) addresses to derive. */
+  changeCount: number;
+  label?: string;
+}
+
 export interface SeedEntry {
   mnemonic: string;
   label?: string;
@@ -13,6 +28,8 @@ export interface SeedEntry {
   changeDerivedCount?: number;
   /** SegWit change-branch (/1) addresses derived from this seed. */
   segwitChangeDerivedCount?: number;
+  /** Foreign derivation paths discovered by the scanner. */
+  extraPaths?: HdPathEntry[];
 }
 
 export interface VaultPayload {
@@ -30,6 +47,8 @@ export interface VaultPayload {
   changeDerivedCount?: number;
   /** SegWit change-branch (/1) addresses on the primary mnemonic. */
   segwitChangeDerivedCount?: number;
+  /** Foreign derivation paths discovered by the scanner (primary mnemonic). */
+  extraPaths?: HdPathEntry[];
   createdAt: number;
 }
 

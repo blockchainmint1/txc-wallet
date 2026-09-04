@@ -30,12 +30,14 @@ import {
   saveVault,
   wipeVault,
   type VaultPayload,
+  type HdPathEntry,
 } from "@/lib/txc/storage";
 import {
   generateMnemonic,
   validateMnemonic,
   deriveAccount,
   deriveHdAccountAt,
+  deriveHdAccountAtBase,
   deriveSeedXpubs,
   importWif,
   validateTxcAddress,
@@ -73,11 +75,17 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { sendToken } from "@/lib/txc/token-send";
 import { parseOmniScriptHex, formatOmniAmount } from "@/lib/txc/omni";
 import { getCachedProperty, lookupProperty, tokenLabel as omniTokenLabel } from "@/lib/txc/tokens";
-import { discoverHd, type HdDiscoveryResult } from "@/lib/txc/hd";
+import { discoverHd, discoverForeignPaths, type HdDiscoveryResult, type HdPathResult } from "@/lib/txc/hd";
 import { HdGroupPanel, type HdGroup } from "@/components/wallet/HdGroupPanel";
 
 export interface HdScanSummary {
-  seeds: { seedLabel: string; legacy: HdDiscoveryResult; segwit: HdDiscoveryResult }[];
+  seeds: {
+    seedLabel: string;
+    legacy: HdDiscoveryResult;
+    segwit: HdDiscoveryResult;
+    /** Funded derivation paths found outside this wallet's native base. */
+    foreign: HdPathResult[];
+  }[];
 }
 
 // Persisted "show individual HD addresses" toggle (off = aggregate HD rows).
@@ -162,6 +170,30 @@ interface WalletSession {
   derivedCount: number;
 }
 
+/**
+ * Derive every address on a foreign derivation path the scanner discovered
+ * (same seed, different coin type / account index used by another wallet).
+ */
+async function derivePathEntries(
+  mnemonic: string,
+  entries: HdPathEntry[] | undefined,
+  seedKey: string,
+): Promise<AccountKey[]> {
+  const out: AccountKey[] = [];
+  for (const e of entries ?? []) {
+    const tag = e.label || e.base;
+    for (let i = 0; i < e.externalCount; i++) {
+      const a = await deriveHdAccountAtBase(mnemonic, e.base, e.type, 0, i, `${tag} #${i + 1}`);
+      out.push({ ...a, seedKey });
+    }
+    for (let i = 0; i < e.changeCount; i++) {
+      const a = await deriveHdAccountAtBase(mnemonic, e.base, e.type, 1, i, `${tag} change#${i + 1}`);
+      out.push({ ...a, seedKey });
+    }
+  }
+  return out;
+}
+
 async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
   const list: AccountKey[] = [];
   if (vault.mnemonic) {
@@ -183,6 +215,9 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
       const a = await deriveHdAccountAt(vault.mnemonic, "segwit", 1, i);
       list.push({ ...a, seedKey: "primary" });
     }
+    for (const a of await derivePathEntries(vault.mnemonic, vault.extraPaths, "primary")) {
+      list.push(a);
+    }
   }
   for (const [si, s] of (vault.extraSeeds ?? []).entries()) {
     for (let i = 0; i < Math.max(1, s.derivedCount); i++) {
@@ -200,6 +235,9 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
     for (let i = 0; i < (s.segwitChangeDerivedCount ?? 0); i++) {
       const acct = await deriveHdAccountAt(s.mnemonic, "segwit", 1, i);
       list.push({ ...acct, label: s.label ? `${s.label} sw change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
+    }
+    for (const acct of await derivePathEntries(s.mnemonic, s.extraPaths, `extra:${si}`)) {
+      list.push(acct);
     }
   }
   for (const [ii, imp] of (vault.imported ?? []).entries()) {
@@ -526,12 +564,36 @@ export function Wallet() {
         discoverHd(s.mnemonic, "legacy"),
         discoverHd(s.mnemonic, "segwit"),
       ]);
+      // Same seed, other wallets: probe common foreign derivation bases and
+      // adopt any that actually hold history, so their funds show up here.
+      const foreign = await discoverForeignPaths(s.mnemonic);
+      const pathEntries: HdPathEntry[] = foreign.map((f) => ({
+        base: f.candidate.base,
+        type: f.candidate.type,
+        externalCount: f.externalHighIndex + 1,
+        changeCount: f.internalHighIndex + 1,
+        label: f.candidate.label,
+      }));
+      const mergePaths = (existing: HdPathEntry[] | undefined): HdPathEntry[] => {
+        const map = new Map<string, HdPathEntry>();
+        for (const e of existing ?? []) map.set(`${e.base}|${e.type}`, e);
+        for (const e of pathEntries) {
+          const k = `${e.base}|${e.type}`;
+          const prev = map.get(k);
+          map.set(k, prev
+            ? { ...prev, externalCount: Math.max(prev.externalCount, e.externalCount), changeCount: Math.max(prev.changeCount, e.changeCount) }
+            : e);
+        }
+        return [...map.values()].filter((e) => e.externalCount > 0 || e.changeCount > 0);
+      };
+
       // Bump derivedCount so previously-unseen external addresses appear as accounts.
       if (s.seedKey === "primary") {
         updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
         updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
         updated.changeDerivedCount = Math.max(updated.changeDerivedCount ?? 0, legacy.internalHighIndex + 1);
         updated.segwitChangeDerivedCount = Math.max(updated.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1);
+        updated.extraPaths = mergePaths(updated.extraPaths);
       } else {
         const arr = [...(updated.extraSeeds ?? [])];
         const entry = arr[s.seedKey];
@@ -542,6 +604,7 @@ export function Wallet() {
             segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
             changeDerivedCount: Math.max(entry.changeDerivedCount ?? 0, legacy.internalHighIndex + 1),
             segwitChangeDerivedCount: Math.max(entry.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1),
+            extraPaths: mergePaths(entry.extraPaths),
           };
           updated.extraSeeds = arr;
         }
@@ -552,7 +615,7 @@ export function Wallet() {
           `${s.label}: explorer didn't answer for ${unresolved.length} address${unresolved.length === 1 ? "" : "es"} — balances may be incomplete. Run the scan again.`,
         );
       }
-      results.push({ seedLabel: s.label, legacy, segwit });
+      results.push({ seedLabel: s.label, legacy, segwit, foreign });
     }
     // Save the bumped counts and re-derive.
     const newBlob = await encryptJson(updated, passphrase);
@@ -1704,7 +1767,9 @@ function HdScanDialog({
           <DialogTitle>Scan HD addresses</DialogTitle>
           <DialogDescription>
             Walks every seed in this vault and asks the explorer which derived addresses have on-chain
-            activity (BIP44 gap-limit of 20). Used external addresses get added to your account list automatically.
+            activity (BIP44 gap-limit of 20). It also probes common derivation paths other wallets use with the
+            same seed (different coin types and account indexes) and adopts any that hold history. Used external
+            addresses get added to your account list automatically.
             Change-branch (internal) addresses with activity are added too, so their balances count and can be spent.
           </DialogDescription>
         </DialogHeader>
@@ -1721,7 +1786,8 @@ function HdScanDialog({
               autoFocus
             />
             <p className="text-[11px] text-muted-foreground">
-              The scan makes one HTTP request per probed address. With the default gap limit this is roughly 20–40 calls per branch.
+              The scan makes one HTTP request per probed address: the native paths plus a quick peek at ~26 alternate
+            derivation paths. It can take a minute.
             </p>
           </div>
         )}
@@ -1744,6 +1810,16 @@ function HdScanDialog({
                 <HdBranchTable label="Legacy change (/1)" entries={s.legacy.internal} dim />
                 <HdBranchTable label="SegWit external (/0)" entries={s.segwit.external} />
                 <HdBranchTable label="SegWit change (/1)" entries={s.segwit.internal} dim />
+                {s.foreign.map((f) => (
+                  <div key={f.candidate.base} className="space-y-2 rounded-md border border-primary/40 p-2">
+                    <div className="text-xs font-semibold text-primary">
+                      Other wallet path found: {f.candidate.label}{" "}
+                      <span className="font-mono text-[10px] text-muted-foreground">{f.candidate.base}</span>
+                    </div>
+                    <HdBranchTable label={`${f.candidate.base}/0 (receive)`} entries={f.external} />
+                    <HdBranchTable label={`${f.candidate.base}/1 (change)`} entries={f.internal} dim />
+                  </div>
+                ))}
               </div>
             ))}
           </div>
