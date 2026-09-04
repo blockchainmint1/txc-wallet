@@ -54,6 +54,14 @@ export function TokenDetailSheet({
   const divisible = property?.divisible ?? true;
   const owned = property?.issuer === account.address;
   const mintable = canMintBurn(property, account.address);
+  const [usdPrice, setUsdPrice] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    fetchTokenUsdPrice(propertyId).then((p) => { if (!cancelled) setUsdPrice(p); });
+    return () => { cancelled = true; };
+  }, [open, propertyId]);
+  const usdValue = tokenUsdValue(balanceRaw, divisible, usdPrice);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -75,6 +83,9 @@ export function TokenDetailSheet({
           </SheetTitle>
           <SheetDescription>
             Balance: <span className="font-mono">{amount}</span>
+            {usdValue != null && (
+              <span className="ml-2 text-muted-foreground">≈ {formatUsd(usdValue)}</span>
+            )}
           </SheetDescription>
         </SheetHeader>
 
