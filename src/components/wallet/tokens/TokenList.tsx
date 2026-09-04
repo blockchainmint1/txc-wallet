@@ -17,9 +17,12 @@ import {
   formatTokenAmount,
   tokenLabel,
   canMintBurn,
+  omniBalanceToRaw,
+  omniBalanceToRawUnits,
   type TokenVisibility,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+
 import type { AccountKey } from "@/lib/txc/wallet";
 import { TokenDetailSheet } from "./TokenDetailSheet";
 
