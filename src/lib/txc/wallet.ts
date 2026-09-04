@@ -691,6 +691,9 @@ export async function buildAndSignPooled(args: {
   const totalIn = flat.reduce((s, u) => s + u.value, 0);
   const change = totalIn - sendTotal - fee;
   if (change < 0) throw new Error("Insufficient funds for amount + fee");
+  if (change >= 10_000 && !inputs.some(({ account }) => account.address === changeAddress)) {
+    throw new Error("Unsafe change address: pooled change must return to an input-owning account");
+  }
 
   for (const o of outputs) {
     psbt.addOutput({ address: o.address, value: BigInt(o.amountSats) });
