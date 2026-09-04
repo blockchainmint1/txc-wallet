@@ -91,9 +91,13 @@ export function TokenPicker({
     return () => { cancelled = true; };
   }, [address, alwaysInclude]);
 
-  const visibleTokens = (rows ?? []).filter((r) =>
-    vis.allowlist.includes(r.propertyId) || r.property?.issuer === address,
+  const visibleTokens = (rows ?? []).filter(
+    (r) =>
+      vis.allowlist.includes(r.propertyId) ||
+      r.property?.issuer === address ||
+      omniBalanceToRawUnits(r.raw) > 0n,
   );
+
   // Always include the currently-selected token even if it doesn't pass curation.
   if (value.kind === "token" && !visibleTokens.some((r) => r.propertyId === value.propertyId)) {
     const fallback = (rows ?? []).find((r) => r.propertyId === value.propertyId);
