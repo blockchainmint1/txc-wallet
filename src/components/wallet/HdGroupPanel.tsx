@@ -314,7 +314,6 @@ export function HdGroupPanel({
           <HdSendPanel
             group={group}
             pooledBalance={totals.confirmed}
-            receiveAddress={receiveAddress?.address ?? group.addresses[0]?.address ?? ""}
             onSent={refresh}
             ownLabelByAddress={ownLabelByAddress}
           />
@@ -464,13 +463,11 @@ async function loadMaturePool(group: HdGroup): Promise<MatureUtxoBag> {
 function HdSendPanel({
   group,
   pooledBalance,
-  receiveAddress,
   onSent,
   ownLabelByAddress,
 }: {
   group: HdGroup;
   pooledBalance: number;
-  receiveAddress: string;
   onSent: () => void;
   ownLabelByAddress: Map<string, string>;
 }) {
@@ -600,7 +597,8 @@ function HdSendPanel({
         `${label} is split across ${tok.holders.length} addresses and no single address holds ${r.amount}. Omni sends can't combine addresses — send smaller amounts, or consolidate the token first.`,
       );
     }
-    const account = accountByAddr.get(holder.address)!;
+    const account = accountByAddr.get(holder.address);
+    if (!account) throw new Error("Couldn't locate the token-holding address key");
 
     if (!confirm(
       `Send ${r.amount} ${label} (#${tok.propertyId})\nto ${to}\nfrom ${holder.address}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
