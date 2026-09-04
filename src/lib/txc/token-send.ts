@@ -63,6 +63,7 @@ export async function sendToken(
   const to = normalizeTxcAddress(args.to);
   const ok = await validateTxcAddress(to);
   if (!ok) throw new Error(`Invalid recipient address: ${args.to}`);
+  if (!isOmniCompatibleAddress(to)) throw new Error(OMNI_SEGWIT_ERROR);
   const units = toOmniUnits(args.amount, args.divisible ? 8 : 0);
   if (units <= 0n) throw new Error("Amount must be greater than zero");
   const script = buildOmniSimpleSendScript(args.propertyId, units);
