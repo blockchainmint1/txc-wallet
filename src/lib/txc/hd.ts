@@ -139,3 +139,147 @@ export async function discoverHd(
     unresolved: [...ext.unresolved, ...int.unresolved],
   };
 }
+
+// ─────────────────── multi-path (foreign wallet) discovery ───────────────────
+//
+// The same seed is often used in other wallets that derive under a different
+// coin type, purpose, or account index. Funds sitting on those paths are
+// invisible to a scan that only walks our own base path. This pass probes a
+// list of common account bases with a cheap 3-address peek, then does a full
+// gap-limit walk on any base that shows activity.
+
+import { deriveHdAddressAtBase } from "./wallet";
+
+export interface HdPathCandidate {
+  base: string;            // account base, e.g. "m/44'/0'/0'"
+  type: AddressType;       // address encoding to use for this base
+  label: string;           // human description
+}
+
+const COIN_TYPES = [696969, 0, 2, 1];
+
+function buildCandidates(): HdPathCandidate[] {
+  const out: HdPathCandidate[] = [];
+  for (const coin of COIN_TYPES) {
+    for (const account of [0, 1, 2]) {
+      out.push({
+        base: `m/44'/${coin}'/${account}'`,
+        type: "legacy",
+        label: `BIP44 coin ${coin} account ${account}`,
+      });
+      out.push({
+        base: `m/84'/${coin}'/${account}'`,
+        type: "segwit",
+        label: `BIP84 coin ${coin} account ${account}`,
+      });
+    }
+  }
+  // Electrum / older-style bases.
+  out.push({ base: "m/0'", type: "legacy", label: "Electrum-style m/0'" });
+  out.push({ base: "m", type: "legacy", label: "Bare m" });
+  return out;
+}
+
+/** Our own native bases — already covered by discoverHd(), skip them here. */
+const NATIVE_BASES = new Set(["m/44'/696969'/0'", "m/84'/696969'/0'"]);
+
+export interface HdPathResult {
+  candidate: HdPathCandidate;
+  external: HdAddressInfo[];
+  internal: HdAddressInfo[];
+  externalHighIndex: number;
+  internalHighIndex: number;
+  totalConfirmedSats: number;
+  totalUnconfirmedSats: number;
+}
+
+async function probeBase(
+  mnemonic: string,
+  cand: HdPathCandidate,
+  branch: HdBranch,
+  index: number,
+): Promise<HdAddressInfo | null> {
+  const address = await deriveHdAddressAtBase(mnemonic, cand.base, cand.type, branch, index);
+  for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt++) {
+    try {
+      const info = await esplora.addressInfo(address);
+      const txCount = info.chain_stats.tx_count + info.mempool_stats.tx_count;
+      const { confirmed, unconfirmed } = addressBalanceSats(info);
+      return { branch, index, address, txCount, confirmedSats: confirmed, unconfirmedSats: unconfirmed };
+    } catch {
+      if (attempt < PROBE_ATTEMPTS - 1) await sleep(250 * 2 ** attempt);
+    }
+  }
+  return null;
+}
+
+async function walkBase(
+  mnemonic: string,
+  cand: HdPathCandidate,
+  branch: HdBranch,
+  gapLimit: number,
+): Promise<HdAddressInfo[]> {
+  const found: HdAddressInfo[] = [];
+  let consecutiveEmpty = 0;
+  let i = 0;
+  while (consecutiveEmpty < gapLimit && i < 1000) {
+    const info = await probeBase(mnemonic, cand, branch, i);
+    if (info) {
+      found.push(info);
+      if (info.txCount > 0) consecutiveEmpty = 0;
+      else consecutiveEmpty++;
+    }
+    i++;
+  }
+  let lastUsed = -1;
+  for (let k = found.length - 1; k >= 0; k--) {
+    if (found[k].txCount > 0) { lastUsed = k; break; }
+  }
+  return found.slice(0, lastUsed + 1);
+}
+
+/**
+ * Peek at a handful of addresses on each candidate base; fully walk only the
+ * ones that show on-chain activity. Returns only bases with real usage.
+ */
+export async function discoverForeignPaths(
+  mnemonic: string,
+  opts: {
+    gapLimit?: number;
+    peekDepth?: number;
+    onProgress?: (done: number, total: number, label: string) => void;
+  } = {},
+): Promise<HdPathResult[]> {
+  const gapLimit = opts.gapLimit ?? DEFAULT_GAP_LIMIT;
+  const peekDepth = opts.peekDepth ?? 3;
+  const candidates = buildCandidates().filter((c) => !NATIVE_BASES.has(c.base));
+  const results: HdPathResult[] = [];
+
+  for (const [n, cand] of candidates.entries()) {
+    opts.onProgress?.(n, candidates.length, cand.label);
+    let active = false;
+    outer: for (const branch of [0, 1] as HdBranch[]) {
+      for (let i = 0; i < peekDepth; i++) {
+        const info = await probeBase(mnemonic, cand, branch, i);
+        if (info && info.txCount > 0) { active = true; break outer; }
+      }
+    }
+    if (!active) continue;
+
+    const external = await walkBase(mnemonic, cand, 0, gapLimit);
+    const internal = await walkBase(mnemonic, cand, 1, gapLimit);
+    if (external.length === 0 && internal.length === 0) continue;
+    results.push({
+      candidate: cand,
+      external,
+      internal,
+      externalHighIndex: external.reduce((m, a) => (a.txCount > 0 ? Math.max(m, a.index) : m), -1),
+      internalHighIndex: internal.reduce((m, a) => (a.txCount > 0 ? Math.max(m, a.index) : m), -1),
+      totalConfirmedSats:
+        external.reduce((s, a) => s + a.confirmedSats, 0) + internal.reduce((s, a) => s + a.confirmedSats, 0),
+      totalUnconfirmedSats:
+        external.reduce((s, a) => s + a.unconfirmedSats, 0) + internal.reduce((s, a) => s + a.unconfirmedSats, 0),
+    });
+  }
+  return results;
+}
