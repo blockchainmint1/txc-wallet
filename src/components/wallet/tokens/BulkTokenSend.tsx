@@ -208,6 +208,12 @@ export function BulkTokenSend({
           {overBalance && (
             <p className="pt-1 text-destructive">Total exceeds your token balance.</p>
           )}
+          {segwitCount > 0 && (
+            <p className="pt-1 text-destructive">
+              {segwitCount} segwit (txc1…) recipient{segwitCount === 1 ? "" : "s"} in this list —
+              Omni can&apos;t deliver tokens to those. Replace them with T… addresses.
+            </p>
+          )}
           {parsed.list.length > MEMPOOL_CHAIN_LIMIT && (
             <p className="pt-1 text-amber-600 dark:text-amber-400">
               Over {MEMPOOL_CHAIN_LIMIT} payouts may hit the node&apos;s unconfirmed-chain limit.
