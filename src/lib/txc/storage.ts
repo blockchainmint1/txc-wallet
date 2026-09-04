@@ -9,6 +9,10 @@ export interface SeedEntry {
   derivedCount: number;
   /** Native SegWit (BIP84 / P2WPKH) addresses derived from this seed. */
   segwitDerivedCount?: number;
+  /** Legacy change-branch (/1) addresses derived from this seed. */
+  changeDerivedCount?: number;
+  /** SegWit change-branch (/1) addresses derived from this seed. */
+  segwitChangeDerivedCount?: number;
 }
 
 export interface VaultPayload {
@@ -22,6 +26,10 @@ export interface VaultPayload {
   derivedCount: number;
   /** Number of native SegWit (BIP84) addresses on the primary mnemonic. */
   segwitDerivedCount?: number;
+  /** Legacy change-branch (/1) addresses on the primary mnemonic. */
+  changeDerivedCount?: number;
+  /** SegWit change-branch (/1) addresses on the primary mnemonic. */
+  segwitChangeDerivedCount?: number;
   createdAt: number;
 }
 
