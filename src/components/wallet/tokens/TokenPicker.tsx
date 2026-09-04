@@ -55,9 +55,9 @@ export function TokenPicker({
       try {
         const res = await omniGetAllBalances({ data: { address } });
         if (cancelled) return;
-        const raw = (res.data ?? []).filter((r) => {
-          try { return BigInt(r.balance) > 0n; } catch { return false; }
-        });
+        const raw = (res.data ?? []).filter(
+          (r) => omniBalanceToRawUnits(r.balance) > 0n,
+        );
         const ids = new Set<number>(raw.map((r) => r.propertyid));
         for (const id of alwaysInclude ?? []) ids.add(id);
         const withMeta = await Promise.all(
@@ -65,10 +65,11 @@ export function TokenPicker({
             const row = raw.find((r) => r.propertyid === id);
             return {
               propertyId: id,
-              raw: row?.balance ?? "0",
-              reserved: row?.reserved ?? "0",
+              raw: omniBalanceToRaw(row?.balance ?? "0"),
+              reserved: omniBalanceToRaw(row?.reserved ?? "0"),
               property: await getProperty(id),
             };
+
           }),
         );
         if (cancelled) return;
