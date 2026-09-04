@@ -17,8 +17,11 @@ import {
   getProperty,
   tokenLabel,
   formatTokenAmount,
+  omniBalanceToRaw,
+  omniBalanceToRawUnits,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+
 
 export type TokenSelection =
   | { kind: "txc" }
