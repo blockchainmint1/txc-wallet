@@ -145,7 +145,7 @@ export function BulkTokenSend({
             onChange={(e) => setCommand(e.target.value)}
             rows={7}
             spellCheck={false}
-            placeholder={'T… 250\ntxc1q… 1250.50\n\nor {"T…": 250, "txc1q…": 1250.5}'}
+            placeholder={'T… 250\nT… 1250.50\n\nor {"T…": 250, "T…": 1250.5}'}
             className="font-mono text-xs"
           />
         </TabsContent>
