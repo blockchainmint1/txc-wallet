@@ -568,9 +568,68 @@ function HdSendPanel({
     updateRecipient(i, { amount: satsToTxc(max) });
   };
 
+  const sendTokenFromPool = async () => {
+    const tok = selectedToken;
+    if (!tok) return;
+    const label = omniTokenLabel(tok.property, tok.propertyId);
+    const divisible = tok.property?.divisible ?? true;
+    const r = recipients[0];
+    if (!r?.address.trim() || !r?.amount.trim()) {
+      throw new Error("Recipient address and amount are required");
+    }
+    const to = normalizeTxcAddress(r.address);
+    const ok = await validateTxcAddress(to);
+    if (!ok) throw new Error(`Invalid address: ${r.address}`);
+    if (!isOmniCompatibleAddress(to)) throw new Error(OMNI_SEGWIT_ERROR);
+
+    const units = toOmniUnits(r.amount.trim(), divisible ? 8 : 0);
+    if (units <= 0n) throw new Error("Amount must be greater than zero");
+    if (units > tok.totalRaw) {
+      throw new Error(`Not enough ${label} in this wallet (have ${formatTokenAmount(tok.totalRaw.toString(), tok.property)})`);
+    }
+
+    // Omni balances can't be pooled across inputs: one Class-C transaction
+    // moves tokens only from the address that signs it. Use the single holder
+    // that covers the full amount.
+    const accountByAddr = new Map(group.addresses.map((a) => [a.address, a]));
+    const holder = [...tok.holders]
+      .sort((a, b) => (BigInt(b.raw) > BigInt(a.raw) ? 1 : -1))
+      .find((h) => BigInt(h.raw) >= units && accountByAddr.has(h.address));
+    if (!holder) {
+      throw new Error(
+        `${label} is split across ${tok.holders.length} addresses and no single address holds ${r.amount}. Omni sends can't combine addresses — send smaller amounts, or consolidate the token first.`,
+      );
+    }
+    const account = accountByAddr.get(holder.address)!;
+
+    if (!confirm(
+      `Send ${r.amount} ${label} (#${tok.propertyId})\nto ${to}\nfrom ${holder.address}\n\nFee rate: ${feeRate} sat/vB\n\nProceed?`,
+    )) return;
+
+    const res = await sendToken({
+      account,
+      propertyId: tok.propertyId,
+      divisible,
+      amount: r.amount.trim(),
+      to,
+      feeRate,
+    });
+    toast.success(`${label} sent`, {
+      description: res.txid,
+      action: { label: "View", onClick: () => window.open(TXC_EXPLORER_TX(res.txid), "_blank") },
+    });
+    setRecipients([{ address: "", amount: "" }]);
+    onSent();
+    reloadTokens();
+  };
+
   const send = async () => {
     setBusy(true);
     try {
+      if (selectedToken) {
+        await sendTokenFromPool();
+        return;
+      }
       // 1) Build outputs from current mode.
       let outputs: { address: string; amountSats: number }[];
       if (mode === "command") {
