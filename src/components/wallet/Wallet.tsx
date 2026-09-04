@@ -1620,6 +1620,14 @@ function WalletScreen({
         >
           <BookUser className="h-3.5 w-3.5" /> Address Book
         </button>
+        <button
+          type="button"
+          onClick={() => setWatchOpen(true)}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
+          title="Watch-only: scan a coin QR or enter a 6-character Asset ID"
+        >
+          <Eye className="h-3.5 w-3.5" /> Watch-Only
+        </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {hasMnemonic && (
