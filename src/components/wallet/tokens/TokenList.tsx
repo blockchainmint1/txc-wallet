@@ -84,8 +84,13 @@ export function TokenList({ account, filter, onCountChange }: Props) {
   }, [address, refreshNonce]);
 
   const allRows = rows ?? [];
+  // Holding a non-zero balance is curation enough — never hide a token the
+  // account actually owns behind the allowlist.
   const passesCurated = (r: DisplayBalance) =>
-    vis.allowlist.includes(r.propertyId) || r.property?.issuer === address;
+    vis.allowlist.includes(r.propertyId) ||
+    r.property?.issuer === address ||
+    omniBalanceToRawUnits(r.raw) > 0n;
+
   const passesFilter = (r: DisplayBalance) =>
     filter === "all" ? true : passesCurated(r);
 
