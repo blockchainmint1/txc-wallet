@@ -1346,7 +1346,7 @@ function WalletScreen({
                       setRenameValue(a.label);
                       setRenamingAddress(a.address);
                     }}
-                    title="Double-click to rename"
+                    title={isAggregate(a) ? "Double-click to rename wallet" : "Double-click to rename address"}
                   >
                     {a.label}
                   </span>
