@@ -564,28 +564,6 @@ export function Wallet() {
         discoverHd(s.mnemonic, "legacy"),
         discoverHd(s.mnemonic, "segwit"),
       ]);
-      // Bump derivedCount so previously-unseen external addresses appear as accounts.
-      if (s.seedKey === "primary") {
-        updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
-        updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
-        updated.changeDerivedCount = Math.max(updated.changeDerivedCount ?? 0, legacy.internalHighIndex + 1);
-        updated.segwitChangeDerivedCount = Math.max(updated.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1);
-        updated.extraPaths = mergePaths(updated.extraPaths);
-      } else {
-        const arr = [...(updated.extraSeeds ?? [])];
-        const entry = arr[s.seedKey];
-        if (entry) {
-          arr[s.seedKey] = {
-            ...entry,
-            derivedCount: Math.max(entry.derivedCount ?? 0, legacy.externalHighIndex + 1),
-            segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
-            changeDerivedCount: Math.max(entry.changeDerivedCount ?? 0, legacy.internalHighIndex + 1),
-            segwitChangeDerivedCount: Math.max(entry.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1),
-            extraPaths: mergePaths(entry.extraPaths),
-          };
-          updated.extraSeeds = arr;
-        }
-      }
       // Same seed, other wallets: probe common foreign derivation bases and
       // adopt any that actually hold history, so their funds show up here.
       const foreign = await discoverForeignPaths(s.mnemonic);
@@ -609,6 +587,28 @@ export function Wallet() {
         return [...map.values()].filter((e) => e.externalCount > 0 || e.changeCount > 0);
       };
 
+      // Bump derivedCount so previously-unseen external addresses appear as accounts.
+      if (s.seedKey === "primary") {
+        updated.derivedCount = Math.max(updated.derivedCount ?? 0, legacy.externalHighIndex + 1);
+        updated.segwitDerivedCount = Math.max(updated.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1);
+        updated.changeDerivedCount = Math.max(updated.changeDerivedCount ?? 0, legacy.internalHighIndex + 1);
+        updated.segwitChangeDerivedCount = Math.max(updated.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1);
+        updated.extraPaths = mergePaths(updated.extraPaths);
+      } else {
+        const arr = [...(updated.extraSeeds ?? [])];
+        const entry = arr[s.seedKey];
+        if (entry) {
+          arr[s.seedKey] = {
+            ...entry,
+            derivedCount: Math.max(entry.derivedCount ?? 0, legacy.externalHighIndex + 1),
+            segwitDerivedCount: Math.max(entry.segwitDerivedCount ?? 0, segwit.externalHighIndex + 1),
+            changeDerivedCount: Math.max(entry.changeDerivedCount ?? 0, legacy.internalHighIndex + 1),
+            segwitChangeDerivedCount: Math.max(entry.segwitChangeDerivedCount ?? 0, segwit.internalHighIndex + 1),
+            extraPaths: mergePaths(entry.extraPaths),
+          };
+          updated.extraSeeds = arr;
+        }
+      }
       const unresolved = [...legacy.unresolved, ...segwit.unresolved];
       if (unresolved.length > 0) {
         toast.warning(
