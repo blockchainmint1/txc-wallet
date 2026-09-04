@@ -117,12 +117,35 @@ export function getCachedProperty(propertyId: number): OmniProperty | null | und
 
 // ---------- display helpers ----------
 
+/**
+ * Omni Core returns divisible balances as decimal strings ("24221.32901500")
+ * and indivisible ones as plain integers. Everything downstream expects raw
+ * integer units, so normalize here. Without this, BigInt("24221.329…") throws
+ * and the balance is silently dropped.
+ */
+export function omniBalanceToRawUnits(balance: string): bigint {
+  const s = (balance ?? "").trim();
+  if (!s) return 0n;
+  try {
+    if (s.includes(".")) return toOmniUnits(s, 8);
+    return BigInt(s);
+  } catch {
+    return 0n;
+  }
+}
+
+/** Same, but returns the raw-unit string used by DisplayBalance.raw. */
+export function omniBalanceToRaw(balance: string): string {
+  return omniBalanceToRawUnits(balance).toString();
+}
+
 export interface DisplayBalance {
   propertyId: number;
   raw: string;     // raw integer string from RPC
   reserved: string;
   property: OmniProperty | null;
 }
+
 
 export function formatTokenAmount(raw: string, property: OmniProperty | null): string {
   const divisible = property?.divisible ?? true;
