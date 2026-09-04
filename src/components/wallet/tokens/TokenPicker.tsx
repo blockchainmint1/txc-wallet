@@ -17,8 +17,11 @@ import {
   getProperty,
   tokenLabel,
   formatTokenAmount,
+  omniBalanceToRaw,
+  omniBalanceToRawUnits,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+
 
 export type TokenSelection =
   | { kind: "txc" }
@@ -55,9 +58,9 @@ export function TokenPicker({
       try {
         const res = await omniGetAllBalances({ data: { address } });
         if (cancelled) return;
-        const raw = (res.data ?? []).filter((r) => {
-          try { return BigInt(r.balance) > 0n; } catch { return false; }
-        });
+        const raw = (res.data ?? []).filter(
+          (r) => omniBalanceToRawUnits(r.balance) > 0n,
+        );
         const ids = new Set<number>(raw.map((r) => r.propertyid));
         for (const id of alwaysInclude ?? []) ids.add(id);
         const withMeta = await Promise.all(
@@ -65,10 +68,11 @@ export function TokenPicker({
             const row = raw.find((r) => r.propertyid === id);
             return {
               propertyId: id,
-              raw: row?.balance ?? "0",
-              reserved: row?.reserved ?? "0",
+              raw: omniBalanceToRaw(row?.balance ?? "0"),
+              reserved: omniBalanceToRaw(row?.reserved ?? "0"),
               property: await getProperty(id),
             };
+
           }),
         );
         if (cancelled) return;
@@ -87,9 +91,13 @@ export function TokenPicker({
     return () => { cancelled = true; };
   }, [address, alwaysInclude]);
 
-  const visibleTokens = (rows ?? []).filter((r) =>
-    vis.allowlist.includes(r.propertyId) || r.property?.issuer === address,
+  const visibleTokens = (rows ?? []).filter(
+    (r) =>
+      vis.allowlist.includes(r.propertyId) ||
+      r.property?.issuer === address ||
+      omniBalanceToRawUnits(r.raw) > 0n,
   );
+
   // Always include the currently-selected token even if it doesn't pass curation.
   if (value.kind === "token" && !visibleTokens.some((r) => r.propertyId === value.propertyId)) {
     const fallback = (rows ?? []).find((r) => r.propertyId === value.propertyId);

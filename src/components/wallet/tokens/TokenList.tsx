@@ -17,9 +17,12 @@ import {
   formatTokenAmount,
   tokenLabel,
   canMintBurn,
+  omniBalanceToRaw,
+  omniBalanceToRawUnits,
   type TokenVisibility,
   type DisplayBalance,
 } from "@/lib/txc/tokens";
+
 import type { AccountKey } from "@/lib/txc/wallet";
 import { TokenDetailSheet } from "./TokenDetailSheet";
 
@@ -49,17 +52,16 @@ export function TokenList({ account, filter, onCountChange }: Props) {
         const res = await omniGetAllBalances({ data: { address } });
         if (cancelled) return;
         const raw = res.data ?? [];
-        const filtered = raw.filter((r) => {
-          try { return BigInt(r.balance) > 0n; } catch { return false; }
-        });
+        const filtered = raw.filter((r) => omniBalanceToRawUnits(r.balance) > 0n);
         const withMeta = await Promise.all(
           filtered.map(async (r): Promise<DisplayBalance> => ({
             propertyId: r.propertyid,
-            raw: r.balance,
-            reserved: r.reserved,
+            raw: omniBalanceToRaw(r.balance),
+            reserved: omniBalanceToRaw(r.reserved),
             property: await getProperty(r.propertyid),
           })),
         );
+
         if (cancelled) return;
         withMeta.sort((a, b) => {
           const aOwn = a.property?.issuer === address ? 0 : 1;
@@ -82,8 +84,13 @@ export function TokenList({ account, filter, onCountChange }: Props) {
   }, [address, refreshNonce]);
 
   const allRows = rows ?? [];
+  // Holding a non-zero balance is curation enough — never hide a token the
+  // account actually owns behind the allowlist.
   const passesCurated = (r: DisplayBalance) =>
-    vis.allowlist.includes(r.propertyId) || r.property?.issuer === address;
+    vis.allowlist.includes(r.propertyId) ||
+    r.property?.issuer === address ||
+    omniBalanceToRawUnits(r.raw) > 0n;
+
   const passesFilter = (r: DisplayBalance) =>
     filter === "all" ? true : passesCurated(r);
 
