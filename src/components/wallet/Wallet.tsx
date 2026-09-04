@@ -616,6 +616,7 @@ export function Wallet() {
             onRevealWif={revealWif}
             onRevealXpubs={revealXpubs}
             onRenameAccount={renameAccount}
+            onRenameWallet={renameWallet}
             onScanHd={scanHd}
           />
         )}
@@ -1093,6 +1094,7 @@ function WalletScreen({
   onRevealWif,
   onRevealXpubs,
   onRenameAccount,
+  onRenameWallet,
   onScanHd,
 }: {
   session: WalletSession;
@@ -1104,6 +1106,7 @@ function WalletScreen({
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
   onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
   onRenameAccount: (address: string, newLabel: string) => void;
+  onRenameWallet: (seedKey: string, name: string) => void;
   onScanHd: (passphrase: string) => Promise<HdScanSummary>;
 }) {
   const { accounts, hasMnemonic } = session;
@@ -1316,8 +1319,13 @@ function WalletScreen({
                     value={renameValue}
                     onChange={(e) => setRenameValue(e.target.value)}
                     onBlur={() => {
-                      if (renameValue.trim() && renameValue.trim() !== a.label) {
-                        onRenameAccount(a.address, renameValue.trim());
+                      const v = renameValue.trim();
+                      if (v && v !== a.label) {
+                        // Aggregate HD rows rename the whole wallet (all
+                        // derived addresses); individual rows rename just
+                        // that address.
+                        if (isAggregate(a) && a.seedKey) onRenameWallet(a.seedKey, v);
+                        else onRenameAccount(a.address, v);
                       }
                       setRenamingAddress(null);
                     }}
