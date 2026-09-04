@@ -705,10 +705,23 @@ function HdSendPanel({
       }
       const inputs = Array.from(inputsByAcct.values());
 
+      // A scanned seed group can contain several unrelated derivation bases.
+      // Never route pooled-spend change to the group's generic receive address:
+      // that address may belong to a foreign path which contributed no inputs.
+      // Return it to the account that supplied the largest share of this spend.
+      const changeAccount = inputs.reduce<{ account: AccountKey; total: number } | null>((largest, entry) => {
+        const entryTotal = entry.utxos.reduce((sum, utxo) => sum + utxo.value, 0);
+        return !largest || entryTotal > largest.total
+          ? { account: entry.account, total: entryTotal }
+          : largest;
+      }, null)?.account;
+      if (!changeAccount) throw new Error("Couldn't determine a safe change address");
+      const changeAddress = changeAccount.address;
+
       const { hex, feeSats } = await buildAndSignPooled({
         inputs,
         outputs,
-        changeAddress: receiveAddress,
+        changeAddress,
         feeRate,
       });
 
@@ -725,7 +738,7 @@ function HdSendPanel({
         `${recipientLines}\n\n` +
         `Spending ${utxoCount} UTXO${utxoCount > 1 ? "s" : ""} from ${addrCount} address${addrCount > 1 ? "es" : ""}.\n` +
         `Network fee: ${satsToTxc(feeSats)} TXC (${feeRate} sat/vB)\n` +
-        `Change → ${receiveAddress}\n\nProceed?`,
+         `Change → ${changeAddress}\n\nProceed?`,
       )) {
         return;
       }
