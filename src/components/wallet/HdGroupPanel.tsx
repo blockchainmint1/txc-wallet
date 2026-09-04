@@ -811,22 +811,24 @@ function HdTokens({ group }: { group: HdGroup }) {
         const agg = new Map<number, AggregatedToken>();
         for (const p of perAddr) {
           for (const b of p.balances) {
-            let raw: bigint;
-            try { raw = BigInt(b.balance); } catch { continue; }
+            // RPC returns divisible balances as decimal strings — normalize.
+            const raw = omniBalanceToRawUnits(b.balance);
             if (raw <= 0n) continue;
+            const rawStr = raw.toString();
             const cur = agg.get(b.propertyid);
             if (cur) {
               cur.totalRaw += raw;
-              cur.holders.push({ address: p.address, raw: b.balance });
+              cur.holders.push({ address: p.address, raw: rawStr });
             } else {
               agg.set(b.propertyid, {
                 propertyId: b.propertyid,
                 property: null,
                 totalRaw: raw,
-                holders: [{ address: p.address, raw: b.balance }],
+                holders: [{ address: p.address, raw: rawStr }],
               });
             }
           }
+
         }
         // Resolve metadata in parallel.
         const list = Array.from(agg.values());
