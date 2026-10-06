@@ -1,10 +1,12 @@
 // Bulk (payroll) sending of Omni tokens.
 //
-// Omni Core 0.9.x — which the TXC node runs — has no "Send To Many" payload
-// (type 7), so one Class-C transaction can only credit a single reference
-// output. Bulk therefore means a *sequence* of transactions. To avoid waiting
-// for confirmations between them we chain locally: each transaction's change
-// output is fed straight back into the pool as an input for the next one.
+// Before the Send To Many activation block, one Class-C transaction can only
+// credit a single reference output, so bulk means a *sequence* of transactions.
+// After activation, up to 255 receivers share one transaction — the payload is
+// chained across multiple OP_RETURN outputs — and the sequence only applies
+// past that per-transaction cap. In both modes each transaction's change
+// output is fed straight back into the pool as an input for the next one, so
+// we never wait for confirmations between payouts.
 //
 // Mempool ancestor limits (25 on most nodes) cap a single unbroken chain, so
 // we start from as many mature UTXOs as we can and warn above that count.
@@ -17,7 +19,7 @@ import {
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
 import {
   buildOmniSimpleSendScript,
-  buildOmniSendToManyScript,
+  buildOmniSendToManyScripts,
   toOmniUnits,
   isOmniCompatibleAddress,
   OMNI_SEGWIT_ERROR,
@@ -48,10 +50,12 @@ export const MEMPOOL_CHAIN_LIMIT = 24;
 /** Block where Omni Send To Many (type 7) switches on for TXC mainnet (v0.26.1). */
 export const STM_ACTIVATION_HEIGHT = 364_100;
 /**
- * Receivers per Send To Many tx. One standard OP_RETURN carries 80 data bytes:
- * marker+version+type+property+count = 13, plus 9 per receiver → 7 max.
+ * Max receivers per Send To Many transaction. That's the protocol's uint8
+ * index cap, not an OP_RETURN limit: the payload (9 + 9n bytes) is chained
+ * across as many OP_RETURN outputs as it needs, so 7 was only ever the limit
+ * of a single-output builder — not a protocol ceiling.
  */
-export const STM_BATCH_SIZE = 7;
+export const STM_BATCH_SIZE = 255;
 
 export async function isSendToManyActive(): Promise<boolean> {
   try {
