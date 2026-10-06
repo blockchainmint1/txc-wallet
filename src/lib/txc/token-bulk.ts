@@ -17,6 +17,7 @@ import {
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
 import {
   buildOmniSimpleSendScript,
+  buildOmniSendToManyScript,
   toOmniUnits,
   isOmniCompatibleAddress,
   OMNI_SEGWIT_ERROR,
@@ -43,6 +44,22 @@ interface PoolUtxo {
 
 /** Max unconfirmed ancestors most nodes accept in one chain. */
 export const MEMPOOL_CHAIN_LIMIT = 24;
+
+/** Block where Omni Send To Many (type 7) switches on for TXC mainnet (v0.26.1). */
+export const STM_ACTIVATION_HEIGHT = 364_100;
+/**
+ * Receivers per Send To Many tx. One standard OP_RETURN carries 80 data bytes:
+ * marker+version+type+property+count = 13, plus 9 per receiver → 7 max.
+ */
+export const STM_BATCH_SIZE = 7;
+
+export async function isSendToManyActive(): Promise<boolean> {
+  try {
+    return (await esplora.tipHeight()) >= STM_ACTIVATION_HEIGHT;
+  } catch {
+    return false;
+  }
+}
 
 export interface BulkTokenArgs {
   account: AccountKey;
@@ -93,9 +110,9 @@ export async function validateBulkTokenList(
   return { normalized, totalUnits, errors };
 }
 
-function estFee(inputs: number, feeRate: number, isSegwit: boolean): number {
+function estFee(inputs: number, feeRate: number, isSegwit: boolean, outs = 2): number {
   const perInput = isSegwit ? 68 : 148;
-  return Math.max((11 + perInput * inputs + 34 * 2 + 50) * feeRate, 250);
+  return Math.max((11 + perInput * inputs + 34 * outs + 50 + 9 * outs) * feeRate, 250);
 }
 
 function takeInputs(
@@ -103,6 +120,7 @@ function takeInputs(
   needSats: number,
   feeRate: number,
   isSegwit: boolean,
+  outs = 2,
 ): PoolUtxo[] {
   const sorted = [...pool].sort((a, b) => b.value - a.value);
   const picked: PoolUtxo[] = [];
@@ -110,7 +128,7 @@ function takeInputs(
   for (const u of sorted) {
     picked.push(u);
     total += u.value;
-    if (total >= needSats + estFee(picked.length, feeRate, isSegwit)) return picked;
+    if (total >= needSats + estFee(picked.length, feeRate, isSegwit, outs)) return picked;
   }
   throw new Error("Insufficient TXC to cover dust + fee for the remaining payouts");
 }
@@ -136,6 +154,55 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
   if (mature.length === 0) throw new Error("No confirmed UTXOs available for fee/dust");
 
   let pool: PoolUtxo[] = mature.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value }));
+
+  // After the v0.26.1 activation block, pack up to 7 payouts into one
+  // Send To Many transaction: vouts 0..n-1 = recipient dust, n = OP_RETURN,
+  // n+1 = change. The payload points at those output indices.
+  if (tip >= STM_ACTIVATION_HEIGHT) {
+    const results: BulkTokenResult[] = [];
+    for (let i = 0; i < normalized.length; i += STM_BATCH_SIZE) {
+      const batch = normalized.slice(i, i + STM_BATCH_SIZE);
+      try {
+        const receivers = batch.map((r, idx) => ({
+          vout: idx,
+          amount: toOmniUnits(r.amount, args.divisible ? 8 : 0),
+        }));
+        const script = buildOmniSendToManyScript(args.propertyId, receivers);
+        const needSats = TXC_DUST_SATS * batch.length;
+        const selected = takeInputs(pool, needSats, feeRate, isSegwit, batch.length + 1);
+        const { hex, feeSats } = await buildAndSignWithOutputs({
+          account: args.account,
+          utxos: selected,
+          outputs: [
+            ...batch.map((r) => ({ address: r.address, amountSats: TXC_DUST_SATS })),
+            { script, amountSats: 0 },
+          ],
+          feeRate,
+        });
+        const txid = await esplora.broadcast(hex);
+        const spent = new Set(selected.map((u) => `${u.txid}:${u.vout}`));
+        pool = pool.filter((u) => !spent.has(`${u.txid}:${u.vout}`));
+        const totalIn = selected.reduce((s, u) => s + u.value, 0);
+        const change = totalIn - needSats - feeSats;
+        if (change >= 10_000) pool.push({ txid, vout: batch.length + 1, value: change });
+        const share = Math.round(feeSats / batch.length);
+        for (const r of batch) {
+          const row: BulkTokenResult = { ...r, txid, feeSats: share };
+          results.push(row);
+          args.onProgress?.(results.length, normalized.length, row);
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        for (const r of batch) {
+          const row: BulkTokenResult = { ...r, error: msg };
+          results.push(row);
+          args.onProgress?.(results.length, normalized.length, row);
+        }
+        break;
+      }
+    }
+    return results;
+  }
 
   const results: BulkTokenResult[] = [];
   for (let i = 0; i < normalized.length; i++) {

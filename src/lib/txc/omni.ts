@@ -66,6 +66,24 @@ export function buildOmniSimpleSendScript(propertyId: number, amount: bigint): U
   return wrapPayloadToScript(body);
 }
 
+/**
+ * Type 7 — Send To Many. Receivers are referenced by their *output index* in
+ * the funding transaction, so the caller must lay out dust outputs in the same
+ * order as `receivers`.
+ */
+export function buildOmniSendToManyScript(
+  propertyId: number,
+  receivers: { vout: number; amount: bigint }[],
+): Uint8Array {
+  if (receivers.length === 0 || receivers.length > 255) throw new Error("Send To Many needs 1–255 receivers");
+  const parts: Uint8Array[] = [u16be(7), u32be(propertyId), new Uint8Array([receivers.length])];
+  for (const r of receivers) {
+    if (r.vout < 0 || r.vout > 255) throw new Error("Output index out of range");
+    parts.push(new Uint8Array([r.vout]), u64be(r.amount));
+  }
+  return wrapPayloadToScript(concat(...parts));
+}
+
 /** Type 50 — Create Property (Fixed Issuance). */
 export function buildOmniCreateFixedScript(opts: {
   ecosystem: 1 | 2;
@@ -160,6 +178,7 @@ export function parseOmniAmountDecimal(s: string, divisible: boolean): bigint {
 
 export type OmniPayload =
   | { kind: "simple_send"; propertyid: number; amount: bigint }
+  | { kind: "send_to_many"; propertyid: number; amount: bigint; receivers: { vout: number; amount: bigint }[] }
   | {
       kind: "create_fixed";
       ecosystem: number;
@@ -225,6 +244,22 @@ export function parseOmniScriptHex(hex: string): OmniPayload | null {
       propertyid: parseInt(body.slice(8, 16), 16),
       amount: BigInt("0x" + body.slice(16, 32)),
     };
+  }
+
+  if (type === 7) {
+    if (body.length < 18) return null;
+    const propertyid = parseInt(body.slice(8, 16), 16);
+    const n = parseInt(body.slice(16, 18), 16);
+    if (body.length < 18 + n * 18) return null;
+    const receivers: { vout: number; amount: bigint }[] = [];
+    let total = 0n;
+    for (let i = 0; i < n; i++) {
+      const off = 18 + i * 18;
+      const amount = BigInt("0x" + body.slice(off + 2, off + 18));
+      receivers.push({ vout: parseInt(body.slice(off, off + 2), 16), amount });
+      total += amount;
+    }
+    return { kind: "send_to_many", propertyid, amount: total, receivers };
   }
 
   if (type === 55 || type === 56) {
