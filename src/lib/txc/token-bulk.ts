@@ -159,9 +159,10 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
 
   let pool: PoolUtxo[] = mature.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value }));
 
-  // After the v0.26.1 activation block, pack up to 7 payouts into one
-  // Send To Many transaction: vouts 0..n-1 = recipient dust, n = OP_RETURN,
-  // n+1 = change. The payload points at those output indices.
+  // After the v0.26.1 activation block, pack up to 255 payouts into one
+  // Send To Many transaction: vouts 0..n-1 = recipient dust, n..n+k-1 = the
+  // chained OP_RETURN payload outputs (the packet spans k outputs), n+k =
+  // change. The payload's receiver indices point at vouts 0..n-1.
   if (tip >= STM_ACTIVATION_HEIGHT) {
     const results: BulkTokenResult[] = [];
     for (let i = 0; i < normalized.length; i += STM_BATCH_SIZE) {
@@ -171,15 +172,16 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
           vout: idx,
           amount: toOmniUnits(r.amount, args.divisible ? 8 : 0),
         }));
-        const script = buildOmniSendToManyScript(args.propertyId, receivers);
+        const scripts = buildOmniSendToManyScripts(args.propertyId, receivers);
         const needSats = TXC_DUST_SATS * batch.length;
-        const selected = takeInputs(pool, needSats, feeRate, isSegwit, batch.length + 1);
+        const outs = batch.length + scripts.length + 1;
+        const selected = takeInputs(pool, needSats, feeRate, isSegwit, outs);
         const { hex, feeSats } = await buildAndSignWithOutputs({
           account: args.account,
           utxos: selected,
           outputs: [
             ...batch.map((r) => ({ address: r.address, amountSats: TXC_DUST_SATS })),
-            { script, amountSats: 0 },
+            ...scripts.map((script) => ({ script, amountSats: 0 })),
           ],
           feeRate,
         });
@@ -188,7 +190,7 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
         pool = pool.filter((u) => !spent.has(`${u.txid}:${u.vout}`));
         const totalIn = selected.reduce((s, u) => s + u.value, 0);
         const change = totalIn - needSats - feeSats;
-        if (change >= 10_000) pool.push({ txid, vout: batch.length + 1, value: change });
+        if (change >= 10_000) pool.push({ txid, vout: batch.length + scripts.length, value: change });
         const share = Math.round(feeSats / batch.length);
         for (const r of batch) {
           const row: BulkTokenResult = { ...r, txid, feeSats: share };
