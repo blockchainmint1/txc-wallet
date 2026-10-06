@@ -79,7 +79,7 @@ function RouteErrorBoundary({ error, reset }: ErrorComponentProps) {
       <div className="w-full max-w-md rounded-lg border border-border bg-card p-6 text-center shadow-sm">
         <h1 className="mb-2 text-lg font-semibold">Wallet failed to load</h1>
         <p className="mb-4 break-words text-sm text-muted-foreground">
-          {error?.message || "Unexpected error"}
+          {(error instanceof Error && error.message) || "Unexpected error"}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
           <button
