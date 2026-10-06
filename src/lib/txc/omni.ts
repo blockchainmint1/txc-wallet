@@ -87,7 +87,9 @@ export function buildOmniSendToManyScripts(
     if (r.vout < 0 || r.vout > 255) throw new Error("Output index out of range");
     parts.push(new Uint8Array([r.vout]), u64be(r.amount));
   }
-  const packet = wrapPayloadToScriptBytes(concat(...parts));
+  // Packet = version + payload only. splitClassCChunks adds the "omni" marker
+  // to each chunk, so it must NOT already be in the packet (else "omniomni").
+  const packet = concat(u16be(0), ...parts);
   return splitClassCChunks(packet).map(opReturnScript);
 }
 
