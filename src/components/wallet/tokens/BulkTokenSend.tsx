@@ -289,8 +289,8 @@ export function BulkTokenSend({
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        Omni Core on TXC has no send-to-many payload, so each recipient gets its own
-        transaction. Change is chained locally, so you don&apos;t wait for confirmations.
+        Once multi-send is active on the network, a Send To Many transaction carries up to
+        255 recipients — its payload chains across several OP_RETURN outputs. Before activation, or past the cap, each recipient gets its own transaction. Change is chained locally, so you don&apos;t wait for confirmations.
       </p>
     </div>
   );
