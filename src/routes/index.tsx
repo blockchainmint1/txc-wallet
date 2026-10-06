@@ -1,3 +1,4 @@
+import type { ErrorComponentProps } from "@tanstack/react-router";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Wallet } from "@/components/wallet/Wallet";
@@ -67,7 +68,7 @@ function FallbackScreen({
   );
 }
 
-function RouteErrorBoundary({ error, reset }: { error: Error; reset: () => void }) {
+function RouteErrorBoundary({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   useEffect(() => {
     // eslint-disable-next-line no-console
