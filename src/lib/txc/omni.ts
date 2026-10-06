@@ -69,19 +69,59 @@ export function buildOmniSimpleSendScript(propertyId: number, amount: bigint): U
 /**
  * Type 7 — Send To Many. Receivers are referenced by their *output index* in
  * the funding transaction, so the caller must lay out dust outputs in the same
- * order as `receivers`.
+ * order as `receivers` and place the returned payload outputs *after* them.
+ *
+ * The packet is 9 + 9n bytes, which exceeds one OP_RETURN's 80-byte standardness
+ * limit long before the 255-receiver encoding cap. Per the Omni spec's multi-packet
+ * Class C rule, the payload is chained across several OP_RETURN outputs: every
+ * output's data starts with the "omni" marker (stripped by the parser) and the
+ * chunks are concatenated in ascending vout order.
  */
-export function buildOmniSendToManyScript(
+export function buildOmniSendToManyScripts(
   propertyId: number,
   receivers: { vout: number; amount: bigint }[],
-): Uint8Array {
+): Uint8Array[] {
   if (receivers.length === 0 || receivers.length > 255) throw new Error("Send To Many needs 1–255 receivers");
   const parts: Uint8Array[] = [u16be(7), u32be(propertyId), new Uint8Array([receivers.length])];
   for (const r of receivers) {
     if (r.vout < 0 || r.vout > 255) throw new Error("Output index out of range");
     parts.push(new Uint8Array([r.vout]), u64be(r.amount));
   }
+  const packet = wrapPayloadToScriptBytes(concat(...parts));
+  return splitClassCChunks(packet).map(opReturnScript);
+}
+
+/** Legacy single-output variant — the payload must fit one OP_RETURN (≤ 7 receivers). */
+export function buildOmniSendToManyScript(
+  propertyId: number,
+  receivers: { vout: number; amount: bigint }[],
+): Uint8Array {
+  const parts: Uint8Array[] = [u16be(7), u32be(propertyId), new Uint8Array([receivers.length])];
+  for (const r of receivers) {
+    if (r.vout < 0 || r.vout > 255) throw new Error("Output index out of range");
+    parts.push(new Uint8Array([r.vout]), u64be(r.amount));
+  }
   return wrapPayloadToScript(concat(...parts));
+}
+
+/** Build the full Class-C packet bytes (marker + version + payload body). */
+function wrapPayloadToScriptBytes(body: Uint8Array): Uint8Array {
+  return concat(OMNI_MARKER, u16be(0), body); // version = 0
+}
+
+/**
+ * Chain a Class-C packet across multiple OP_RETURN outputs: each chunk carries
+ * at most 80 data bytes (relay standardness), of which the leading "omni"
+ * marker is overhead — so 76 packet bytes survive per output. Every chunk is
+ * re-prefixed with the marker, which the parser strips before concatenating.
+ */
+export function splitClassCChunks(packet: Uint8Array): Uint8Array[] {
+  const CHUNK_PAYLOAD = 80 - OMNI_MARKER.length; // 76
+  const chunks: Uint8Array[] = [];
+  for (let off = 0; off < packet.length; off += CHUNK_PAYLOAD) {
+    chunks.push(concat(OMNI_MARKER, packet.subarray(off, off + CHUNK_PAYLOAD)));
+  }
+  return chunks;
 }
 
 /** Type 50 — Create Property (Fixed Issuance). */
