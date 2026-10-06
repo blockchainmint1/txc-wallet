@@ -3039,13 +3039,13 @@ function HistoryList({
           if (typeof v.scriptpubkey !== "string") continue;
           const payload = parseOmniScriptHex(v.scriptpubkey);
           if (!payload) continue;
-          if (payload.kind === "simple_send" || payload.kind === "grant" || payload.kind === "revoke") {
+          if (payload.kind === "simple_send" || payload.kind === "send_to_many" || payload.kind === "grant" || payload.kind === "revoke") {
             const prop = getCachedProperty(payload.propertyid) ?? null;
             const name = omniTokenLabel(prop, payload.propertyid);
             const amt = formatOmniAmount(payload.amount, prop?.divisible ?? true);
             const verb = payload.kind === "grant" ? "Minted" : payload.kind === "revoke" ? "Burned" : "Token";
             omniBadge = {
-              text: payload.kind === "simple_send" ? `${amt} ${name}` : `${verb} ${amt} ${name}`,
+              text: payload.kind === "simple_send" || payload.kind === "send_to_many" ? `${amt} ${name}` : `${verb} ${amt} ${name}`,
               title: `Property #${payload.propertyid}`,
             };
           } else if (payload.kind === "create_fixed" || payload.kind === "create_managed") {

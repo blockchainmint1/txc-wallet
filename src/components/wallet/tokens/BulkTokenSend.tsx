@@ -2,7 +2,7 @@
 // Paste a list (JSON, "addr amount" lines, or a flat stream) or build rows by
 // hand; each recipient gets its own Class-C transaction, chained through
 // change so there's no wait between payouts.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2, Send as SendIcon, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,8 @@ import { parseTokenSendCommand } from "@/lib/txc/send-command";
 import {
   bulkSendToken,
   MEMPOOL_CHAIN_LIMIT,
+  STM_BATCH_SIZE,
+  isSendToManyActive,
   type BulkTokenRecipient,
   type BulkTokenResult,
 } from "@/lib/txc/token-bulk";
@@ -49,6 +51,10 @@ export function BulkTokenSend({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<BulkTokenResult[] | null>(null);
+  const [stm, setStm] = useState(false);
+  useEffect(() => {
+    void isSendToManyActive().then(setStm);
+  }, []);
 
   const parsed = useMemo<{ list: BulkTokenRecipient[]; error: string | null }>(() => {
     try {
@@ -96,7 +102,9 @@ export function BulkTokenSend({
     if (
       !confirm(
         `Send ${total} ${tokenName} to ${list.length} recipient${list.length === 1 ? "" : "s"}?\n\n` +
-          `${list.length} separate transactions will be broadcast, each with a TXC dust output + fee.`,
+          (stm
+            ? `Multi-send: ${Math.ceil(list.length / STM_BATCH_SIZE)} transaction(s) with up to ${STM_BATCH_SIZE} recipients each.`
+            : `${list.length} separate transactions will be broadcast, each with a TXC dust output + fee.`),
       )
     ) {
       return;
@@ -216,7 +224,12 @@ export function BulkTokenSend({
               Omni can&apos;t deliver tokens to those. Replace them with T… addresses.
             </p>
           )}
-          {parsed.list.length > MEMPOOL_CHAIN_LIMIT && (
+          <p className="pt-1 text-muted-foreground">
+            {stm
+              ? `Multi-send on: ${Math.ceil(parsed.list.length / STM_BATCH_SIZE)} transaction(s), up to ${STM_BATCH_SIZE} recipients each.`
+              : "Multi-send not active on the network yet — one transaction per recipient."}
+          </p>
+          {parsed.list.length > (stm ? MEMPOOL_CHAIN_LIMIT * STM_BATCH_SIZE : MEMPOOL_CHAIN_LIMIT) && (
             <p className="pt-1 text-amber-600 dark:text-amber-400">
               Over {MEMPOOL_CHAIN_LIMIT} payouts may hit the node&apos;s unconfirmed-chain limit.
               Send in batches, or wait for a confirmation partway through.
