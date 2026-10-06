@@ -1,10 +1,12 @@
 // Bulk (payroll) sending of Omni tokens.
 //
-// Omni Core 0.9.x — which the TXC node runs — has no "Send To Many" payload
-// (type 7), so one Class-C transaction can only credit a single reference
-// output. Bulk therefore means a *sequence* of transactions. To avoid waiting
-// for confirmations between them we chain locally: each transaction's change
-// output is fed straight back into the pool as an input for the next one.
+// Before the Send To Many activation block, one Class-C transaction can only
+// credit a single reference output, so bulk means a *sequence* of transactions.
+// After activation, up to 255 receivers share one transaction — the payload is
+// chained across multiple OP_RETURN outputs — and the sequence only applies
+// past that per-transaction cap. In both modes each transaction's change
+// output is fed straight back into the pool as an input for the next one, so
+// we never wait for confirmations between payouts.
 //
 // Mempool ancestor limits (25 on most nodes) cap a single unbroken chain, so
 // we start from as many mature UTXOs as we can and warn above that count.
@@ -17,7 +19,7 @@ import {
 import { esplora, partitionMatureUtxos } from "@/lib/txc/esplora";
 import {
   buildOmniSimpleSendScript,
-  buildOmniSendToManyScript,
+  buildOmniSendToManyScripts,
   toOmniUnits,
   isOmniCompatibleAddress,
   OMNI_SEGWIT_ERROR,
@@ -48,10 +50,12 @@ export const MEMPOOL_CHAIN_LIMIT = 24;
 /** Block where Omni Send To Many (type 7) switches on for TXC mainnet (v0.26.1). */
 export const STM_ACTIVATION_HEIGHT = 364_100;
 /**
- * Receivers per Send To Many tx. One standard OP_RETURN carries 80 data bytes:
- * marker+version+type+property+count = 13, plus 9 per receiver → 7 max.
+ * Max receivers per Send To Many transaction. That's the protocol's uint8
+ * index cap, not an OP_RETURN limit: the payload (9 + 9n bytes) is chained
+ * across as many OP_RETURN outputs as it needs, so 7 was only ever the limit
+ * of a single-output builder — not a protocol ceiling.
  */
-export const STM_BATCH_SIZE = 7;
+export const STM_BATCH_SIZE = 255;
 
 export async function isSendToManyActive(): Promise<boolean> {
   try {
@@ -155,9 +159,10 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
 
   let pool: PoolUtxo[] = mature.map((u) => ({ txid: u.txid, vout: u.vout, value: u.value }));
 
-  // After the v0.26.1 activation block, pack up to 7 payouts into one
-  // Send To Many transaction: vouts 0..n-1 = recipient dust, n = OP_RETURN,
-  // n+1 = change. The payload points at those output indices.
+  // After the v0.26.1 activation block, pack up to 255 payouts into one
+  // Send To Many transaction: vouts 0..n-1 = recipient dust, n..n+k-1 = the
+  // chained OP_RETURN payload outputs (the packet spans k outputs), n+k =
+  // change. The payload's receiver indices point at vouts 0..n-1.
   if (tip >= STM_ACTIVATION_HEIGHT) {
     const results: BulkTokenResult[] = [];
     for (let i = 0; i < normalized.length; i += STM_BATCH_SIZE) {
@@ -167,15 +172,16 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
           vout: idx,
           amount: toOmniUnits(r.amount, args.divisible ? 8 : 0),
         }));
-        const script = buildOmniSendToManyScript(args.propertyId, receivers);
+        const scripts = buildOmniSendToManyScripts(args.propertyId, receivers);
         const needSats = TXC_DUST_SATS * batch.length;
-        const selected = takeInputs(pool, needSats, feeRate, isSegwit, batch.length + 1);
+        const outs = batch.length + scripts.length + 1;
+        const selected = takeInputs(pool, needSats, feeRate, isSegwit, outs);
         const { hex, feeSats } = await buildAndSignWithOutputs({
           account: args.account,
           utxos: selected,
           outputs: [
             ...batch.map((r) => ({ address: r.address, amountSats: TXC_DUST_SATS })),
-            { script, amountSats: 0 },
+            ...scripts.map((script) => ({ script, amountSats: 0 })),
           ],
           feeRate,
         });
@@ -184,7 +190,7 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
         pool = pool.filter((u) => !spent.has(`${u.txid}:${u.vout}`));
         const totalIn = selected.reduce((s, u) => s + u.value, 0);
         const change = totalIn - needSats - feeSats;
-        if (change >= 10_000) pool.push({ txid, vout: batch.length + 1, value: change });
+        if (change >= 10_000) pool.push({ txid, vout: batch.length + scripts.length, value: change });
         const share = Math.round(feeSats / batch.length);
         for (const r of batch) {
           const row: BulkTokenResult = { ...r, txid, feeSats: share };

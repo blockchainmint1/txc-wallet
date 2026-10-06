@@ -1,7 +1,8 @@
 // Bulk / payroll sending for a single Omni token.
 // Paste a list (JSON, "addr amount" lines, or a flat stream) or build rows by
-// hand; each recipient gets its own Class-C transaction, chained through
-// change so there's no wait between payouts.
+// hand. After the multi-send activation block, up to 255 recipients share one
+// transaction (the payload chains across OP_RETURN outputs); each transaction
+// is chained through change so there's no wait between payouts.
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2, Send as SendIcon, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -226,7 +227,7 @@ export function BulkTokenSend({
           )}
           <p className="pt-1 text-muted-foreground">
             {stm
-              ? `Multi-send on: ${Math.ceil(parsed.list.length / STM_BATCH_SIZE)} transaction(s), up to ${STM_BATCH_SIZE} recipients each.`
+              ? `Multi-send on: ${Math.ceil(parsed.list.length / STM_BATCH_SIZE)} transaction(s), up to ${STM_BATCH_SIZE} recipients each — the per-transaction limit of the builder, not the protocol.`
               : "Multi-send not active on the network yet — one transaction per recipient."}
           </p>
           {parsed.list.length > (stm ? MEMPOOL_CHAIN_LIMIT * STM_BATCH_SIZE : MEMPOOL_CHAIN_LIMIT) && (
@@ -288,8 +289,8 @@ export function BulkTokenSend({
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        Omni Core on TXC has no send-to-many payload, so each recipient gets its own
-        transaction. Change is chained locally, so you don&apos;t wait for confirmations.
+        Once multi-send is active on the network, a Send To Many transaction carries up to
+        255 recipients — its payload chains across several OP_RETURN outputs. Before activation, or past the cap, each recipient gets its own transaction. Change is chained locally, so you don&apos;t wait for confirmations.
       </p>
     </div>
   );
