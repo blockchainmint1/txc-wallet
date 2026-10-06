@@ -2,7 +2,7 @@
 // Paste a list (JSON, "addr amount" lines, or a flat stream) or build rows by
 // hand; each recipient gets its own Class-C transaction, chained through
 // change so there's no wait between payouts.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Trash2, Send as SendIcon, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,6 +51,10 @@ export function BulkTokenSend({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [results, setResults] = useState<BulkTokenResult[] | null>(null);
+  const [stm, setStm] = useState(false);
+  useEffect(() => {
+    void isSendToManyActive().then(setStm);
+  }, []);
 
   const parsed = useMemo<{ list: BulkTokenRecipient[]; error: string | null }>(() => {
     try {
