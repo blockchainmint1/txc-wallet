@@ -2227,7 +2227,9 @@ function TokenSection({ account }: { account: AccountKey }) {
           account={account}
           filter={filter}
           onCountChange={(visible, total) => {
-            setCounts({ visible, total });
+            setCounts((prev) =>
+              prev.visible === visible && prev.total === total ? prev : { visible, total },
+            );
           }}
         />
       </CardContent>
