@@ -1,6 +1,6 @@
 // Bulk / payroll sending for a single Omni token.
 // Paste a list (JSON, "addr amount" lines, or a flat stream) or build rows by
-// hand. After the multi-send activation block, up to 255 recipients share one
+// hand. After the multi-send activation block, up to 7 recipients share one
 // transaction (the payload chains across OP_RETURN outputs); each transaction
 // is chained through change so there's no wait between payouts.
 import { useEffect, useMemo, useState } from "react";
@@ -227,7 +227,7 @@ export function BulkTokenSend({
           )}
           <p className="pt-1 text-muted-foreground">
             {stm
-              ? `Multi-send on: ${Math.ceil(parsed.list.length / STM_BATCH_SIZE)} transaction(s), up to ${STM_BATCH_SIZE} recipients each — the per-transaction limit of the builder, not the protocol.`
+              ? `Multi-send on: ${Math.ceil(parsed.list.length / STM_BATCH_SIZE)} transaction(s), up to ${STM_BATCH_SIZE} recipients each (the most the node relays per transaction).`
               : "Multi-send not active on the network yet — one transaction per recipient."}
           </p>
           {parsed.list.length > (stm ? MEMPOOL_CHAIN_LIMIT * STM_BATCH_SIZE : MEMPOOL_CHAIN_LIMIT) && (
@@ -295,8 +295,9 @@ export function BulkTokenSend({
       )}
 
       <p className="text-[11px] text-muted-foreground">
-        Once multi-send is active on the network, a Send To Many transaction carries up to
-        255 recipients — its payload chains across several OP_RETURN outputs. Before activation, or past the cap, each recipient gets its own transaction. Change is chained locally, so you don&apos;t wait for confirmations.
+        Each multi-send transaction pays up to {STM_BATCH_SIZE} people; longer lists are split
+        into several transactions automatically. Change is chained locally, so you don&apos;t wait
+        for confirmations between them.
       </p>
     </div>
   );
