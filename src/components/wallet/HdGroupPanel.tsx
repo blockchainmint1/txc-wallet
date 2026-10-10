@@ -42,7 +42,7 @@ import {
   type Utxo,
 } from "@/lib/txc/esplora";
 import { formatTxc, satsToTxc, txcToSats } from "@/lib/txc/units";
-import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
+import { fetchTxcPrice, fetchTokenUsdPrice, formatUsd, satsToUsd, tokenUsdValue } from "@/lib/txc/price";
 import {
   TXC_DEFAULT_FEE_RATE,
   TXC_DUST_SATS,
@@ -68,6 +68,7 @@ import {
 } from "@/lib/txc/tokens";
 import { sendToken } from "@/lib/txc/token-send";
 import { isOmniCompatibleAddress, OMNI_SEGWIT_ERROR, toOmniUnits } from "@/lib/txc/omni";
+import { TokenDetailSheet } from "./tokens/TokenDetailSheet";
 
 
 
@@ -968,6 +969,14 @@ function HdSendPanel({
 function HdTokens({ group }: { group: HdGroup }) {
   const [rows, setRows] = useState<AggregatedToken[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [rpcError, setRpcError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const [selected, setSelected] = useState<{
+    account: AccountKey;
+    propertyId: number;
+    property: OmniProperty | null;
+    balanceRaw: string;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -978,13 +987,20 @@ function HdTokens({ group }: { group: HdGroup }) {
           group.addresses.map(async (acct) => {
             try {
               const res = await omniGetAllBalances({ data: { address: acct.address } });
-              return { address: acct.address, balances: res.data ?? [] };
-            } catch {
-              return { address: acct.address, balances: [] as { propertyid: number; balance: string; reserved: string }[] };
+              if (res.error) return { address: acct.address, balances: [] as { propertyid: number; balance: string; reserved: string }[], error: res.error };
+              return { address: acct.address, balances: res.data ?? [], error: null as string | null };
+            } catch (e) {
+              return {
+                address: acct.address,
+                balances: [] as { propertyid: number; balance: string; reserved: string }[],
+                error: e instanceof Error ? e.message : String(e),
+              };
             }
           }),
         );
         if (cancelled) return;
+        const errors = perAddr.map((p) => p.error).filter(Boolean) as string[];
+        setRpcError(errors.length > 0 && errors.length >= perAddr.length ? errors[0] : null);
         const agg = new Map<number, AggregatedToken>();
         for (const p of perAddr) {
           for (const b of p.balances) {
@@ -1005,7 +1021,6 @@ function HdTokens({ group }: { group: HdGroup }) {
               });
             }
           }
-
         }
         // Resolve metadata in parallel.
         const list = Array.from(agg.values());
@@ -1021,49 +1036,118 @@ function HdTokens({ group }: { group: HdGroup }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [group.addresses]);
+  }, [group.addresses, nonce]);
 
-  if (loading && !rows) return null;
-  if (!rows || rows.length === 0) return null;
+  const openToken = (r: AggregatedToken) => {
+    // Omni sends sign from a single address — open the panel against
+    // whichever member address holds the most of this token.
+    const biggest = [...r.holders].sort((a, b) => {
+      const av = omniBalanceToRawUnits(a.raw);
+      const bv = omniBalanceToRawUnits(b.raw);
+      return av === bv ? 0 : av > bv ? -1 : 1;
+    })[0];
+    if (!biggest) return;
+    const account = group.addresses.find((a) => a.address === biggest.address);
+    if (!account) return;
+    setSelected({
+      account,
+      propertyId: r.propertyId,
+      property: r.property,
+      balanceRaw: biggest.raw,
+    });
+  };
+
+  if (loading && !rows) {
+    return (
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">Tokens</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Loading tokens…
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-sm">
-          Tokens <span className="text-xs font-normal text-muted-foreground">(pooled · {rows.length})</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-1 pt-0">
-        {rows.map((r) => {
-          const name = omniTokenLabel(r.property, r.propertyId);
-          // Build a synthetic raw string for formatTokenAmount.
-          const totalStr = r.totalRaw.toString();
-          const amount = formatTokenAmount(totalStr, r.property);
-          return (
-            <div
-              key={r.propertyId}
-              className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm"
-              title={r.holders.map((h) => `${h.address.slice(0, 10)}… : ${formatTokenAmount(h.raw, r.property)}`).join("\n")}
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate font-medium">{name}</span>
-                  <span className="shrink-0 text-[10px] text-muted-foreground">#{r.propertyId}</span>
-                  {r.holders.length > 1 && (
-                    <Badge variant="outline" className="h-4 px-1 text-[9px]">
-                      {r.holders.length} addrs
-                    </Badge>
-                  )}
-                </div>
-              </div>
-              <div className="shrink-0 text-right font-mono text-sm tabular-nums">{amount}</div>
-            </div>
-          );
-        })}
-        <p className="px-1 pt-1 text-[11px] text-muted-foreground">
-          Token sends are per-address. Open the holding address from the Addresses tab to send a token.
-        </p>
-      </CardContent>
-    </Card>
+    <>
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">
+            Tokens{" "}
+            <span className="text-xs font-normal text-muted-foreground">(pooled · {rows?.length ?? 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-1 pt-0">
+          {(rows ?? []).map((r) => (
+            <HdTokenRow key={r.propertyId} row={r} onOpen={() => openToken(r)} />
+          ))}
+          {rows && rows.length === 0 && (
+            <p className="rounded-md border border-dashed border-border px-3 py-2 text-center text-xs text-muted-foreground">
+              {rpcError
+                ? `Token data unavailable: ${rpcError}`
+                : "No tokens on this wallet yet. Tokens you receive (like TSD) will appear here."}
+            </p>
+          )}
+          {rows && rows.length > 0 && (
+            <p className="px-1 pt-1 text-[11px] text-muted-foreground">
+              Tap a token to open its panel — send, bulk-send, or mint/burn from there.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+      {selected && (
+        <TokenDetailSheet
+          open={!!selected}
+          onOpenChange={(o) => { if (!o) setSelected(null); }}
+          account={selected.account}
+          propertyId={selected.propertyId}
+          property={selected.property}
+          balanceRaw={selected.balanceRaw}
+          onAfterAction={() => setNonce((n) => n + 1)}
+        />
+      )}
+    </>
+  );
+}
+
+function HdTokenRow({ row, onOpen }: { row: AggregatedToken; onOpen: () => void }) {
+  const name = omniTokenLabel(row.property, row.propertyId);
+  const amount = formatTokenAmount(row.totalRaw.toString(), row.property);
+  const [usdPrice, setUsdPrice] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchTokenUsdPrice(row.propertyId).then((p) => { if (!cancelled) setUsdPrice(p); });
+    return () => { cancelled = true; };
+  }, [row.propertyId]);
+  const usdValue = tokenUsdValue(row.totalRaw.toString(), row.property?.divisible ?? true, usdPrice);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex w-full items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-left text-sm transition hover:border-foreground/30"
+      title={row.holders.map((h) => `${h.address.slice(0, 10)}… : ${formatTokenAmount(h.raw, row.property)}`).join("\n")}
+    >
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate font-medium">{name}</span>
+          <span className="shrink-0 text-[10px] text-muted-foreground">#{row.propertyId}</span>
+          {row.holders.length > 1 && (
+            <Badge variant="outline" className="h-4 px-1 text-[9px]">
+              {row.holders.length} addrs
+            </Badge>
+          )}
+        </div>
+      </div>
+      <div className="shrink-0 text-right">
+        <div className="font-mono text-sm tabular-nums">{amount}</div>
+        {usdValue != null && (
+          <div className="text-[10px] tabular-nums text-muted-foreground">≈ {formatUsd(usdValue)}</div>
+        )}
+      </div>
+    </button>
   );
 }

@@ -44,6 +44,7 @@ export function TokenList({ account, filter, onCountChange }: Props) {
   const [showHidden, setShowHidden] = useState(false);
   const [selected, setSelected] = useState<DisplayBalance | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [rpcError, setRpcError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +53,7 @@ export function TokenList({ account, filter, onCountChange }: Props) {
       try {
         const res = await omniGetAllBalances({ data: { address } });
         if (cancelled) return;
+        setRpcError(res.error ?? null);
         const raw = res.data ?? [];
         const filtered = raw.filter((r) => omniBalanceToRawUnits(r.balance) > 0n);
         const withMeta = await Promise.all(
@@ -73,8 +75,11 @@ export function TokenList({ account, filter, onCountChange }: Props) {
           );
         });
         setRows(withMeta);
-      } catch {
-        if (!cancelled) setRows([]);
+      } catch (e) {
+        if (!cancelled) {
+          setRows([]);
+          setRpcError(e instanceof Error ? e.message : "Network error");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -113,7 +118,13 @@ export function TokenList({ account, filter, onCountChange }: Props) {
   }
 
   if (allRows.length === 0) {
-    return null;
+    return (
+      <p className="rounded-md border border-dashed border-border px-3 py-2 text-center text-xs text-muted-foreground">
+        {rpcError
+          ? `Token data unavailable: ${rpcError}`
+          : "No tokens on this address yet. Tokens you receive will appear here."}
+      </p>
+    );
   }
 
   return (
