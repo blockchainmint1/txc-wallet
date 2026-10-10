@@ -148,7 +148,7 @@ export function BulkTokenSend({
 
         <TabsContent value="paste" className="space-y-1 pt-3">
           <Label htmlFor="bulk-cmd" className="text-xs">
-            One recipient per line, or JSON
+            One recipient per line — address,amount (or JSON)
           </Label>
           <Textarea
             id="bulk-cmd"
@@ -156,7 +156,7 @@ export function BulkTokenSend({
             onChange={(e) => setCommand(e.target.value)}
             rows={7}
             spellCheck={false}
-            placeholder={'T… 250\nT… 1250.50\n\nor {"T…": 250, "T…": 1250.5}'}
+            placeholder={'T… 250\nT… 1250.50\n\nT…,250\nT…,1250.50\n\nor {"T…": 250, "T…": 1250.5}'}
             className="font-mono text-xs"
           />
         </TabsContent>
