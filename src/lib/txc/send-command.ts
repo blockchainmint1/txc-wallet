@@ -1,11 +1,76 @@
-// Shared command-mode / BIP21 parser used by both the per-address SendPanel
-// (in Wallet.tsx) and the pooled HD send panel (HdGroupPanel.tsx). Kept in
-// its own module so both can call into the same parsing rules.
+// Shared command-mode / list parser used by the per-address SendPanel
+// (in Wallet.tsx), the pooled HD send panel (HdGroupPanel.tsx) and the bulk
+// token sender (BulkTokenSend.tsx). Kept in its own module so every send path
+// follows the same parsing rules.
+//
+// Accepted formats (all auto-detected):
+//   • JSON object:        {"T…": 250, "T…": 1250.5}  — also inside a command
+//   • One per line:       T… 250   /   T…,250   /   "T…",250
+//   • Flat stream:        T… 250 T… 1250.5   /   T…,250,T…,1250.5
+//   • CSV from a sheet:   a leading "address,value" header row is ignored
+//
+// Separators are spaces, commas or semicolons; quotes are stripped; leading RPC
+// words (send / sendtoaddress / sendmany / omni_send…) are ignored. A line with
+// no digits at all (a header or a note) is skipped. A line with anything other
+// than exactly address + amount is rejected loudly rather than silently
+// dropping a payout.
 
 import { txcToSats } from "./units";
 
 export interface RecipientRow { address: string; amount: string }
 export interface ParsedRecipient { address: string; amountSats: number }
+
+/** Spaces, commas and semicolons all separate fields. */
+const SEP = /[\s,;]+/;
+/** RPC verbs people paste straight from the daemon. */
+const CMD_WORD = /^(send|sendtoaddress|sendmany|sendtomany|sendmanyto|omni_send|omni-sendtomany|omni_sendtomany)$/i;
+/** A plain decimal amount: 250, 250.5, 0.00000001. */
+const AMOUNT = /^\d+(\.\d+)?$/;
+
+/** Normalise one pasted row into fields (quotes dropped, RPC verb removed). */
+function fieldsOf(line: string): string[] {
+  const cleaned = line.replace(/["']/g, " ").trim();
+  if (!cleaned) return [];
+  const parts = cleaned.split(SEP).filter(Boolean);
+  if (parts.length > 0 && CMD_WORD.test(parts[0])) parts.shift();
+  return parts;
+}
+
+/** Header rows ("address,value") and notes carry no amount — skip them. */
+function isHeaderish(fields: string[]): boolean {
+  return !fields.some((f) => /\d/.test(f));
+}
+
+function rowsFromLines(text: string): RecipientRow[] {
+  const out: RecipientRow[] = [];
+  for (const raw of text.split(/\n+/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#") || line.startsWith("//")) continue;
+    const fields = fieldsOf(line);
+    if (fields.length === 0 || isHeaderish(fields)) continue;
+    if (fields.length !== 2) {
+      throw new Error(
+        `Use address + amount per line — "${line}" has ${fields.length} value${fields.length === 1 ? "" : "s"}.`,
+      );
+    }
+    out.push({ address: fields[0], amount: fields[1] });
+  }
+  return out;
+}
+
+function rowsFromFlat(text: string): RecipientRow[] {
+  const fields = fieldsOf(text);
+  if (fields.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
+  const out: RecipientRow[] = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    out.push({ address: fields[i], amount: fields[i + 1] });
+  }
+  return out;
+}
+
+function parseRows(text: string): RecipientRow[] {
+  return text.includes("\n") ? rowsFromLines(text) : rowsFromFlat(text);
+}
 
 function parseJsonObject(src: string): ParsedRecipient[] {
   const obj = JSON.parse(src) as Record<string, number | string>;
@@ -40,6 +105,7 @@ function extractJsonObject(text: string): string | null {
   return null;
 }
 
+/** Parse a TXC payout list into satoshi amounts. */
 export function parseSendCommand(text: string): ParsedRecipient[] {
   const trimmed = text.trim();
   if (!trimmed) throw new Error("Empty command");
@@ -51,29 +117,10 @@ export function parseSendCommand(text: string): ParsedRecipient[] {
   const jsonBlock = extractJsonObject(trimmed);
   if (jsonBlock) return parseJsonObject(jsonBlock);
 
-  // Multi-line: each non-empty line = "addr amount"
-  if (trimmed.includes("\n")) {
-    return trimmed
-      .split(/\n+/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.split(/\s+/);
-        if (/^(send|sendtoaddress|sendmany)$/i.test(parts[0])) parts.shift();
-        if (parts.length < 2) throw new Error(`Bad line: "${line}"`);
-        return { address: parts[0], amountSats: txcToSats(parts[1]) };
-      });
-  }
-
-  // Flat token stream: addr1 amt1 addr2 amt2 ...
-  const tokens = trimmed.split(/\s+/);
-  if (/^(send|sendtoaddress|sendmany)$/i.test(tokens[0])) tokens.shift();
-  if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
-  const out: ParsedRecipient[] = [];
-  for (let i = 0; i < tokens.length; i += 2) {
-    out.push({ address: tokens[i], amountSats: txcToSats(tokens[i + 1]) });
-  }
-  return out;
+  return parseRows(trimmed).map((r) => {
+    if (!AMOUNT.test(r.amount)) throw new Error(`Bad amount: "${r.amount}"`);
+    return { address: r.address, amountSats: txcToSats(r.amount) };
+  });
 }
 
 // ---------- token (Omni) variant ----------
@@ -88,11 +135,6 @@ function parseTokenJsonObject(src: string): RecipientRow[] {
   }));
 }
 
-function assertAmount(a: string, line: string): string {
-  if (!/^\d+(\.\d+)?$/.test(a)) throw new Error(`Bad amount in "${line}"`);
-  return a;
-}
-
 /** Parse a bulk token payout list: JSON object, "addr amount" lines, or a flat stream. */
 export function parseTokenSendCommand(text: string): RecipientRow[] {
   const trimmed = text.trim();
@@ -102,25 +144,8 @@ export function parseTokenSendCommand(text: string): RecipientRow[] {
   const jsonBlock = extractJsonObject(trimmed);
   if (jsonBlock) return parseTokenJsonObject(jsonBlock);
 
-  if (trimmed.includes("\n")) {
-    return trimmed
-      .split(/\n+/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.split(/[\s,]+/).filter(Boolean);
-        if (/^(send|sendtoaddress|sendmany|omni_send)$/i.test(parts[0])) parts.shift();
-        if (parts.length < 2) throw new Error(`Bad line: "${line}"`);
-        return { address: parts[0], amount: assertAmount(parts[1], line) };
-      });
-  }
-
-  const tokens = trimmed.split(/[\s,]+/).filter(Boolean);
-  if (/^(send|sendtoaddress|sendmany|omni_send)$/i.test(tokens[0])) tokens.shift();
-  if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
-  const out: RecipientRow[] = [];
-  for (let i = 0; i < tokens.length; i += 2) {
-    out.push({ address: tokens[i], amount: assertAmount(tokens[i + 1], tokens.slice(i, i + 2).join(" ")) });
-  }
-  return out;
+  return parseRows(trimmed).map((r) => {
+    if (!AMOUNT.test(r.amount)) throw new Error(`Bad amount: "${r.amount}"`);
+    return r;
+  });
 }

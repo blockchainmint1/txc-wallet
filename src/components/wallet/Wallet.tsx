@@ -56,6 +56,7 @@ import {
 } from "@/lib/txc/wallet";
 import { esplora, addressBalanceSats, partitionMatureUtxos, COINBASE_MATURITY, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
 import { satsToTxc, txcToSats, formatTxc, satsToTxcShort } from "@/lib/txc/units";
+import { parseSendCommand } from "@/lib/txc/send-command";
 import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
 import {
   TXC_DEFAULT_FEE_RATE,
@@ -2294,45 +2295,6 @@ function ReceivePanel({ address }: { address: string }) {
 
 interface Recipient { address: string; amount: string }
 
-function parseCommand(text: string): { address: string; amountSats: number }[] {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("Empty command");
-
-  // JSON object: { "addr": amount, ... }
-  if (trimmed.startsWith("{")) {
-    const obj = JSON.parse(trimmed) as Record<string, number | string>;
-    return Object.entries(obj).map(([address, amt]) => ({
-      address: address.trim(),
-      amountSats: txcToSats(String(amt)),
-    }));
-  }
-
-  // Strip optional leading verb (send/sendtoaddress/sendmany)
-  const tokens = trimmed.split(/\s+/);
-  if (/^(send|sendtoaddress|sendmany)$/i.test(tokens[0])) tokens.shift();
-
-  // Multi-line: each non-empty line = "addr amount"
-  if (trimmed.includes("\n")) {
-    return trimmed
-      .split(/\n+/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.split(/\s+/);
-        if (/^(send|sendtoaddress|sendmany)$/i.test(parts[0])) parts.shift();
-        if (parts.length < 2) throw new Error(`Bad line: "${line}"`);
-        return { address: parts[0], amountSats: txcToSats(parts[1]) };
-      });
-  }
-
-  // Flat token stream: addr1 amt1 addr2 amt2 ...
-  if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
-  const out: { address: string; amountSats: number }[] = [];
-  for (let i = 0; i < tokens.length; i += 2) {
-    out.push({ address: tokens[i], amountSats: txcToSats(tokens[i + 1]) });
-  }
-  return out;
-}
 
 function invalidTxcAddressMessage(address: string): string {
   const original = address.trim();
@@ -2453,7 +2415,7 @@ function SendPanel({
 
   const buildOutputs = async (): Promise<{ address: string; amountSats: number }[]> => {
     if (mode === "command") {
-      return parseCommand(command).map((o) => ({ ...o, address: normalizeTxcAddress(o.address) }));
+      return parseSendCommand(command).map((o) => ({ ...o, address: normalizeTxcAddress(o.address) }));
     }
     const out: { address: string; amountSats: number }[] = [];
     for (const r of recipients) {
@@ -2803,9 +2765,10 @@ function SendPanel({
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               className="font-mono text-xs sm:text-sm"
-              placeholder={`Examples:\n\nsend T... 1.25\nsend txc1q... 1.25\n\nsendmany T...A 0.5 txc1q... 0.25 T...C 0.1\n\n{ "T...A": 0.5, "txc1q...": 0.25 }\n\n# or one per line:\nT...A 0.5\ntxc1q... 0.25`}
+              placeholder={`Examples:\n\nsend T... 1.25\nsend txc1q... 1.25\n\nsendmany T...A 0.5 txc1q... 0.25 T...C 0.1\n\n{ "T...A": 0.5, "txc1q...": 0.25 }\n\n# or one per line (address,amount):\nT...A,0.5\ntxc1q...,0.25`}
             />
             <p className="text-xs text-muted-foreground">
+              One per line as <code>address,amount</code> (or space-separated), pairs on one line, or JSON.
               Verbs <code>send</code> / <code>sendmany</code> are optional. Amounts are in TXC.
             </p>
           </div>
