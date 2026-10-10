@@ -2195,9 +2195,6 @@ function AccountPanel({
 function TokenSection({ account }: { account: AccountKey }) {
   const [filter, setFilter] = useState<"curated" | "all">("curated");
   const [counts, setCounts] = useState<{ visible: number; total: number }>({ visible: 0, total: 0 });
-  const [open, setOpen] = useState(true);
-
-  if (counts.total === 0 && !open) return null;
 
   return (
     <Card>
@@ -2230,8 +2227,9 @@ function TokenSection({ account }: { account: AccountKey }) {
           account={account}
           filter={filter}
           onCountChange={(visible, total) => {
-            setCounts({ visible, total });
-            if (total === 0) setOpen(false);
+            setCounts((prev) =>
+              prev.visible === visible && prev.total === total ? prev : { visible, total },
+            );
           }}
         />
       </CardContent>
