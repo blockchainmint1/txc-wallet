@@ -50,12 +50,15 @@ export const MEMPOOL_CHAIN_LIMIT = 24;
 /** Block where Omni Send To Many (type 7) switches on for TXC mainnet (v0.26.1). */
 export const STM_ACTIVATION_HEIGHT = 364_100;
 /**
- * Max receivers per Send To Many transaction. That's the protocol's uint8
- * index cap, not an OP_RETURN limit: the payload (9 + 9n bytes) is chained
- * across as many OP_RETURN outputs as it needs, so 7 was only ever the limit
- * of a single-output builder — not a protocol ceiling.
+ * Max receivers per Send To Many transaction *with this builder*. The protocol
+ * allows 255, but the TXC node's relay policy rejects more than one OP_RETURN
+ * per transaction ("multi-op-return", verified with testmempoolaccept), and one
+ * OP_RETURN holds 80 bytes: "omni" (4) + header (9) + 9 per receiver ⇒ 7.
+ * Larger lists are split into chained 7-receiver transactions.
  */
-export const STM_BATCH_SIZE = 255;
+export const STM_BATCH_SIZE = 7;
+/** The protocol's own receiver cap (uint8 index). */
+export const STM_PROTOCOL_MAX = 255;
 
 export async function isSendToManyActive(): Promise<boolean> {
   try {
@@ -173,6 +176,9 @@ export async function bulkSendToken(args: BulkTokenArgs): Promise<BulkTokenResul
           amount: toOmniUnits(r.amount, args.divisible ? 8 : 0),
         }));
         const scripts = buildOmniSendToManyScripts(args.propertyId, receivers);
+        if (scripts.length > 1) {
+          throw new Error("Batch too large for one payment note — the node accepts only one per transaction");
+        }
         const needSats = TXC_DUST_SATS * batch.length;
         const outs = batch.length + scripts.length + 1;
         const selected = takeInputs(pool, needSats, feeRate, isSegwit, outs);
