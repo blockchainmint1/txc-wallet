@@ -926,12 +926,13 @@ function HdSendPanel({
               id="hd-cmd"
               value={command}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder={`Examples:\n  send T... 1.5\n  T... 1.5 T... 0.25\n  { "T...": 1.5, "txc1q...": 0.25 }`}
+              placeholder={`Examples:\n  send T... 1.5\n  T...,1.5\n  T... 1.5 T... 0.25\n  { "T...": 1.5, "txc1q...": 0.25 }`}
               rows={6}
               className="font-mono text-xs"
             />
             <p className="text-[11px] text-muted-foreground">
-              Pairs, multi-line, or JSON. Optional leading <code>send</code> / <code>sendmany</code>.
+              One per line as <code>address,amount</code> (or space-separated), pairs on one line, or JSON.
+              Optional leading <code>send</code> / <code>sendmany</code>. A header row is ignored.
             </p>
           </div>
         )}
