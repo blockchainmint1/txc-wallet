@@ -2294,45 +2294,6 @@ function ReceivePanel({ address }: { address: string }) {
 
 interface Recipient { address: string; amount: string }
 
-function parseCommand(text: string): { address: string; amountSats: number }[] {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("Empty command");
-
-  // JSON object: { "addr": amount, ... }
-  if (trimmed.startsWith("{")) {
-    const obj = JSON.parse(trimmed) as Record<string, number | string>;
-    return Object.entries(obj).map(([address, amt]) => ({
-      address: address.trim(),
-      amountSats: txcToSats(String(amt)),
-    }));
-  }
-
-  // Strip optional leading verb (send/sendtoaddress/sendmany)
-  const tokens = trimmed.split(/\s+/);
-  if (/^(send|sendtoaddress|sendmany)$/i.test(tokens[0])) tokens.shift();
-
-  // Multi-line: each non-empty line = "addr amount"
-  if (trimmed.includes("\n")) {
-    return trimmed
-      .split(/\n+/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const parts = line.split(/\s+/);
-        if (/^(send|sendtoaddress|sendmany)$/i.test(parts[0])) parts.shift();
-        if (parts.length < 2) throw new Error(`Bad line: "${line}"`);
-        return { address: parts[0], amountSats: txcToSats(parts[1]) };
-      });
-  }
-
-  // Flat token stream: addr1 amt1 addr2 amt2 ...
-  if (tokens.length % 2 !== 0) throw new Error("Expected pairs of <address> <amount>");
-  const out: { address: string; amountSats: number }[] = [];
-  for (let i = 0; i < tokens.length; i += 2) {
-    out.push({ address: tokens[i], amountSats: txcToSats(tokens[i + 1]) });
-  }
-  return out;
-}
 
 function invalidTxcAddressMessage(address: string): string {
   const original = address.trim();
