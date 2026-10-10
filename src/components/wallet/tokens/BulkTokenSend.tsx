@@ -82,6 +82,18 @@ export function BulkTokenSend({
     return { units };
   }, [parsed.list, divisible]);
 
+  // One entry per broadcast transaction, in order — recipients sharing a txid collapse together.
+  const txGroups = useMemo(() => {
+    const groups: { txid: string; count: number }[] = [];
+    for (const r of results ?? []) {
+      if (!r.txid) continue;
+      const last = groups[groups.length - 1];
+      if (last && last.txid === r.txid) last.count++;
+      else groups.push({ txid: r.txid, count: 1 });
+    }
+    return groups;
+  }, [results]);
+
   const balanceUnits = (() => {
     try {
       return BigInt(balanceRaw);
