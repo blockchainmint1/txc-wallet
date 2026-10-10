@@ -464,7 +464,7 @@ export async function buildAndSign(args: {
 
   const numOutputs = outputs.length + 1; // assume change
   const estVBytes = 11 + inputVBytes(account.type) * utxos.length + 34 * numOutputs;
-  const fee = Math.max(estVBytes * feeRate, 250);
+  const fee = Math.ceil(Math.max(estVBytes * feeRate, 250));
 
   const sendTotal = outputs.reduce((s, o) => s + o.amountSats, 0);
   const totalIn = utxos.reduce((s, u) => s + u.value, 0);
@@ -534,7 +534,7 @@ export async function buildAndSignWithOutputs(args: {
   const opReturnExtra = outputs.filter((o) => o.script).length * 50;
   const numAddrOuts = outputs.filter((o) => o.address).length + 1; // + change
   const estVBytes = 11 + inputVBytes(account.type) * utxos.length + 34 * numAddrOuts + opReturnExtra;
-  const fee = Math.max(estVBytes * feeRate, 250);
+  const fee = Math.ceil(Math.max(estVBytes * feeRate, 250));
 
   const sendTotal = outputs.reduce((s, o) => s + o.amountSats, 0);
   const totalIn = utxos.reduce((s, u) => s + u.value, 0);
@@ -612,7 +612,7 @@ export async function buildAndSignSweep(args: {
   const totalIn = flat.reduce((s, u) => s + u.value, 0);
   const inputCost = flat.reduce((s, u) => s + inputVBytes(u.account.type), 0);
   const estVBytes = 11 + inputCost + 34;
-  const fee = Math.max(estVBytes * feeRate, 250);
+  const fee = Math.ceil(Math.max(estVBytes * feeRate, 250));
   const sendAmount = totalIn - fee;
   if (sendAmount < 546) throw new Error("Total balance too small to cover fee");
 
@@ -685,7 +685,7 @@ export async function buildAndSignPooled(args: {
   const inputCost = flat.reduce((s, u) => s + inputVBytes(u.account.type), 0);
   const numOutputs = outputs.length + 1; // assume change
   const estVBytes = 11 + inputCost + 34 * numOutputs;
-  const fee = Math.max(estVBytes * feeRate, 250);
+  const fee = Math.ceil(Math.max(estVBytes * feeRate, 250));
 
   const sendTotal = outputs.reduce((s, o) => s + o.amountSats, 0);
   const totalIn = flat.reduce((s, u) => s + u.value, 0);
