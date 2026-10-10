@@ -1,6 +1,6 @@
 // Bulk / payroll sending for a single Omni token.
 // Paste a list (JSON, "addr amount" lines, or a flat stream) or build rows by
-// hand. After the multi-send activation block, up to 255 recipients share one
+// hand. After the multi-send activation block, up to 7 recipients share one
 // transaction (the payload chains across OP_RETURN outputs); each transaction
 // is chained through change so there's no wait between payouts.
 import { useEffect, useMemo, useState } from "react";
