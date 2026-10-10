@@ -267,6 +267,46 @@ export function BulkTokenSend({
               <p className="break-words font-mono">{results.find((r) => r.error)?.error}</p>
             </div>
           )}
+          {/* One row per actual transaction, with its txid — recipients share a txid. */}
+          {txGroups.map((g, i) => (
+            <div
+              key={g.txid}
+              className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5 text-[11px]"
+            >
+              <span className="shrink-0 font-medium">Tx {i + 1}</span>
+              <span className="min-w-0 flex-1 truncate font-mono">{g.txid}</span>
+              <span className="shrink-0 text-muted-foreground">
+                {g.count} {g.count === 1 ? "recipient" : "recipients"}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 w-6 shrink-0 p-0"
+                title="Copy transaction ID"
+                onClick={() => {
+                  navigator.clipboard.writeText(g.txid);
+                  toast.success("Transaction ID copied");
+                }}
+              >
+                <Copy className="h-3 w-3" />
+              </Button>
+              <a
+                href={TXC_EXPLORER_TX(g.txid)}
+                target="_blank"
+                rel="noreferrer"
+                className="shrink-0 text-emerald-600 dark:text-emerald-400"
+                title="View on explorer"
+              >
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          ))}
+          {txGroups.length > 0 && (
+            <p className="text-[10px] text-muted-foreground">
+              {txGroups.length} transaction{txGroups.length === 1 ? "" : "s"} broadcast.
+              Click a transaction ID to copy it, or the ↗ to view it on the explorer.
+            </p>
+          )}
           {results.map((r, i) => (
             <div
               key={`${r.address}-${i}`}
@@ -275,15 +315,9 @@ export function BulkTokenSend({
               <span className="min-w-0 flex-1 truncate font-mono">{r.address}</span>
               <span className="shrink-0 font-mono">{r.amount}</span>
               {r.txid ? (
-                <a
-                  href={TXC_EXPLORER_TX(r.txid)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="shrink-0 text-emerald-600 dark:text-emerald-400"
-                  title={r.txid}
-                >
+                <span className="shrink-0 text-emerald-600 dark:text-emerald-400" title={r.txid}>
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                </a>
+                </span>
               ) : (
                 <span className="shrink-0 text-destructive" title={r.error}>
                   <XCircle className="h-3.5 w-3.5" />
