@@ -56,6 +56,7 @@ import {
 } from "@/lib/txc/wallet";
 import { esplora, addressBalanceSats, partitionMatureUtxos, COINBASE_MATURITY, type AddressInfo, type Tx, type Utxo } from "@/lib/txc/esplora";
 import { satsToTxc, txcToSats, formatTxc, satsToTxcShort } from "@/lib/txc/units";
+import { parseSendCommand } from "@/lib/txc/send-command";
 import { fetchTxcPrice, formatUsd, satsToUsd } from "@/lib/txc/price";
 import {
   TXC_DEFAULT_FEE_RATE,
@@ -2414,7 +2415,7 @@ function SendPanel({
 
   const buildOutputs = async (): Promise<{ address: string; amountSats: number }[]> => {
     if (mode === "command") {
-      return parseCommand(command).map((o) => ({ ...o, address: normalizeTxcAddress(o.address) }));
+      return parseSendCommand(command).map((o) => ({ ...o, address: normalizeTxcAddress(o.address) }));
     }
     const out: { address: string; amountSats: number }[] = [];
     for (const r of recipients) {
@@ -2764,9 +2765,10 @@ function SendPanel({
               value={command}
               onChange={(e) => setCommand(e.target.value)}
               className="font-mono text-xs sm:text-sm"
-              placeholder={`Examples:\n\nsend T... 1.25\nsend txc1q... 1.25\n\nsendmany T...A 0.5 txc1q... 0.25 T...C 0.1\n\n{ "T...A": 0.5, "txc1q...": 0.25 }\n\n# or one per line:\nT...A 0.5\ntxc1q... 0.25`}
+              placeholder={`Examples:\n\nsend T... 1.25\nsend txc1q... 1.25\n\nsendmany T...A 0.5 txc1q... 0.25 T...C 0.1\n\n{ "T...A": 0.5, "txc1q...": 0.25 }\n\n# or one per line (address,amount):\nT...A,0.5\ntxc1q...,0.25`}
             />
             <p className="text-xs text-muted-foreground">
+              One per line as <code>address,amount</code> (or space-separated), pairs on one line, or JSON.
               Verbs <code>send</code> / <code>sendmany</code> are optional. Amounts are in TXC.
             </p>
           </div>
