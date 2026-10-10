@@ -130,6 +130,13 @@ export const omniGetAllBalances = createServerFn({ method: "POST" })
         error: null,
       };
     } catch (e) {
+      // Omni Core replies "Address not found" for any address that has never
+      // appeared in an Omni transaction — that's just a zero balance, not a
+      // failure. Surface real errors only.
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/address not found/i.test(msg)) {
+        return { data: [] as OmniBalanceRow[], error: null };
+      }
       return { data: [] as OmniBalanceRow[], error: safeError("omni_getallbalancesforaddress", e) };
     }
   });
