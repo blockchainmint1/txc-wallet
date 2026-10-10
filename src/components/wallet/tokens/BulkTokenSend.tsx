@@ -4,7 +4,7 @@
 // transaction (the payload chains across OP_RETURN outputs); each transaction
 // is chained through change so there's no wait between payouts.
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Trash2, Send as SendIcon, CheckCircle2, XCircle } from "lucide-react";
+import { Loader2, Plus, Trash2, Send as SendIcon, CheckCircle2, XCircle, Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
