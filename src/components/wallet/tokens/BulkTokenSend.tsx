@@ -261,6 +261,12 @@ export function BulkTokenSend({
 
       {results && (
         <div className="space-y-1">
+          {results.find((r) => r.error) && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <p className="font-medium">Why it stopped:</p>
+              <p className="break-words font-mono">{results.find((r) => r.error)?.error}</p>
+            </div>
+          )}
           {results.map((r, i) => (
             <div
               key={`${r.address}-${i}`}
