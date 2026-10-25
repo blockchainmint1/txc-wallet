@@ -14,6 +14,7 @@ import {
   buildVaultPsbt,
   checkSignedTx,
   discoverVault,
+  GAP,
   loadPairings,
   parsePairing,
   PartCollector,
@@ -23,7 +24,9 @@ import {
   type UnsignedVaultTx,
   type VaultAddress,
   type VaultPairing,
+  type VaultScanProgress,
 } from "@/lib/txc/vault-signer";
+import { Progress } from "@/components/ui/progress";
 import { TXC_EXPLORER_TX } from "@/lib/txc/network";
 import { VaultBulkTokenPanel } from "./VaultBulkTokenPanel";
 import { satsToTxc } from "@/lib/txc/units";
@@ -87,6 +90,8 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [addrs, setAddrs] = useState<VaultAddress[] | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanProg, setScanProg] = useState<VaultScanProgress | null>(null);
+  const [scanPhase, setScanPhase] = useState<"addresses" | "balances">("addresses");
   const [step, setStep] = useState<Step>("home");
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
@@ -109,9 +114,12 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
     setScanning(true);
     setAddrs(null);
     setBalance(null);
+    setScanProg(null);
+    setScanPhase("addresses");
     try {
-      const list = await discoverVault(p);
+      const list = await discoverVault(p, setScanProg);
       setAddrs(list);
+      setScanPhase("balances");
       const { esplora, addressBalanceSats } = await import("@/lib/txc/esplora");
       let sum = 0;
       for (const a of list.filter((x) => x.used)) {
@@ -122,6 +130,7 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
       toast.error(e instanceof Error ? e.message : "Couldn't load Vault balance");
     } finally {
       setScanning(false);
+      setScanProg(null);
     }
   };
 
@@ -202,7 +211,34 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
                 </div>
                 {active?.fp === p.fp && (
                   <div className="mt-2 space-y-2 text-sm">
-                    {scanning ? <p className="text-xs text-muted-foreground">Finding your Vault addresses…</p> : balance != null && (
+                    {scanning ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {scanPhase === "balances" || !scanProg ? (
+                            <span>Adding up balances…</span>
+                          ) : (
+                            <span>
+                              Scanning {scanProg.label} addresses ({scanProg.chain} of {scanProg.chains}) —{" "}
+                              {scanProg.checked} checked, {scanProg.found} in use
+                            </span>
+                          )}
+                        </div>
+                        <Progress
+                          value={
+                            scanPhase === "balances" || !scanProg
+                              ? 95
+                              : Math.min(
+                                  95,
+                                  ((scanProg.chain - 1 + scanProg.empty / GAP) / scanProg.chains) * 100,
+                                )
+                          }
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          First scan checks each address on the explorer — usually under a minute.
+                        </p>
+                      </div>
+                    ) : balance != null && (
                       <>
                         <div>Balance: <span className="font-mono font-semibold">{satsToTxc(balance)} TXC</span></div>
                         {nextReceive && <div className="break-all text-xs">Receive to: <span className="font-mono">{nextReceive.address}</span></div>}

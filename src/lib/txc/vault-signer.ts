@@ -103,20 +103,54 @@ export async function deriveVaultAddress(
 }
 
 /** Gap-limit discovery across both purposes and branches. */
-export async function discoverVault(p: VaultPairing): Promise<VaultAddress[]> {
+export interface VaultScanProgress {
+  /** Which chain we're on (1-based) and how many there are. */
+  chain: number;
+  chains: number;
+  /** Human label for the current chain, e.g. "Legacy receive". */
+  label: string;
+  /** Addresses checked on the current chain. */
+  checked: number;
+  /** Used addresses found so far, all chains. */
+  found: number;
+  /** Consecutive empty addresses on the current chain (scan stops at GAP). */
+  empty: number;
+}
+
+export async function discoverVault(
+  p: VaultPairing,
+  onProgress?: (prog: VaultScanProgress) => void,
+): Promise<VaultAddress[]> {
   const { esplora } = await import("./esplora");
   const out: VaultAddress[] = [];
+  const chains: { purpose: "44" | "84"; branch: 0 | 1; label: string }[] = [];
   for (const purpose of ["44", "84"] as const) {
     if (!p.xpubs[purpose]) continue;
     for (const branch of [0, 1] as const) {
-      let empty = 0;
-      for (let i = 0; empty < GAP && i < 1000; i++) {
-        const a = await deriveVaultAddress(p, purpose, branch, i);
-        const info = await esplora.addressInfo(a.address);
-        const used = info.chain_stats.tx_count + info.mempool_stats.tx_count > 0;
-        out.push({ ...a, used });
-        empty = used ? 0 : empty + 1;
-      }
+      chains.push({
+        purpose,
+        branch,
+        label: `${purpose === "44" ? "Legacy" : "SegWit"} ${branch === 0 ? "receive" : "change"}`,
+      });
+    }
+  }
+  for (let c = 0; c < chains.length; c++) {
+    const { purpose, branch, label } = chains[c];
+    let empty = 0;
+    for (let i = 0; empty < GAP && i < 1000; i++) {
+      const a = await deriveVaultAddress(p, purpose, branch, i);
+      const info = await esplora.addressInfo(a.address);
+      const used = info.chain_stats.tx_count + info.mempool_stats.tx_count > 0;
+      out.push({ ...a, used });
+      empty = used ? 0 : empty + 1;
+      onProgress?.({
+        chain: c + 1,
+        chains: chains.length,
+        label,
+        checked: i + 1,
+        found: out.filter((x) => x.used).length,
+        empty,
+      });
     }
   }
   return out;
