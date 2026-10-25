@@ -81,7 +81,6 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
           }}
           allowMultiple
           scanDelay={150}
-          formats={["qr_code"]}
           constraints={{ facingMode: { ideal: "environment" } }}
           styles={{ container: { width: "100%" } }}
         />
