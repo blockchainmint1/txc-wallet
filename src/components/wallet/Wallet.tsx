@@ -790,9 +790,6 @@ export function Wallet() {
           <a href="https://texitcoin.org/build" className="underline hover:text-foreground">
             Build docs
           </a>
-          <a href="https://zerochill.com/build" className="underline hover:text-foreground">
-            ZCU build docs
-          </a>
         </p>
       </footer>
     </div>
