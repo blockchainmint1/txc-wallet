@@ -66,13 +66,22 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
       <div className="overflow-hidden rounded-md border border-border">
         <Scanner
           onScan={(r) => {
+            setCamErr("");
             const raw = r[0]?.rawValue;
             if (raw) feed(raw);
           }}
-          onError={(e) => setCamErr(e instanceof Error ? e.message : "Camera failed to start")}
+          onError={(e) => {
+            console.warn("[vault scanner]", e);
+            const name = e instanceof Error ? e.name : "";
+            // Only real "can't open the camera" failures are worth showing; other
+            // hiccups (torch/zoom not supported on laptop cams) are harmless.
+            if (["NotAllowedError", "NotFoundError", "NotReadableError", "SecurityError"].includes(name)) {
+              setCamErr(e instanceof Error ? e.message : "Camera failed to start");
+            }
+          }}
           allowMultiple
           scanDelay={150}
-          constraints={{ facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }}
+          constraints={{ facingMode: { ideal: "environment" } }}
           styles={{ container: { width: "100%" } }}
         />
         <div className="space-y-1.5 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
