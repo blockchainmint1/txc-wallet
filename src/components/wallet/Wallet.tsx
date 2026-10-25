@@ -25,6 +25,7 @@ import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { WatchOnlyDialog } from "@/components/wallet/WatchOnlyDialog";
 import { VaultSignerDialog } from "@/components/wallet/VaultSignerDialog";
 import { MigrationScreen } from "@/components/wallet/MigrationScreen";
+import { InstallButton } from "@/components/wallet/InstallButton";
 import { hasLegacyWalletData } from "@/lib/txc/legacy-import";
 import { isMigrationDone } from "@/lib/txc/legacy-detect";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -680,9 +681,13 @@ export function Wallet() {
       <header className="border-b border-border">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary font-bold text-primary-foreground">
-              T
-            </div>
+            <img
+              src="/favicon.png"
+              alt=""
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-md"
+            />
             <div>
               <h1 className="text-base font-semibold leading-tight">TEXITcoin Wallet</h1>
               <p className="text-xs text-muted-foreground leading-tight">
@@ -690,11 +695,14 @@ export function Wallet() {
               </p>
             </div>
           </div>
-          {stage === "wallet" && (
-            <Button variant="ghost" size="sm" onClick={lock}>
-              <LogOut className="mr-2 h-4 w-4" /> Lock
-            </Button>
-          )}
+          <div className="flex items-center gap-2">
+            <InstallButton />
+            {stage === "wallet" && (
+              <Button variant="ghost" size="sm" onClick={lock}>
+                <LogOut className="mr-2 h-4 w-4" /> Lock
+              </Button>
+            )}
+          </div>
         </div>
       </header>
 
