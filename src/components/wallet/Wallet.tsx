@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import QRCode from "qrcode";
 import { Scanner } from "@yudiel/react-qr-scanner";
 import { Button } from "@/components/ui/button";
@@ -764,7 +765,31 @@ export function Wallet() {
       </main>
 
       <footer className="mx-auto max-w-5xl px-4 py-6 text-xs text-muted-foreground">
-        Beta software — always back up your seed phrase. Keys never leave this browser.
+        <p>Beta software — always back up your recovery words. Keys never leave this device.</p>
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            Part of the{" "}
+            <a href="https://honest.money" className="underline hover:text-foreground">
+              honest.money
+            </a>{" "}
+            ecosystem
+          </span>
+          <Link to="/terms" className="underline hover:text-foreground">
+            Terms
+          </Link>
+          <Link to="/privacy" className="underline hover:text-foreground">
+            Privacy
+          </Link>
+          <Link to="/manifesto" className="underline hover:text-foreground">
+            Manifesto
+          </Link>
+          <a href="https://texitcoin.org/build" className="underline hover:text-foreground">
+            Build docs
+          </a>
+          <a href="https://zerochill.com/build" className="underline hover:text-foreground">
+            ZCU build docs
+          </a>
+        </p>
       </footer>
     </div>
   );
