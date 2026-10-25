@@ -73,22 +73,39 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "TEXITcoin Express quickly deploys a functional TEXITcoin web wallet." },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "TEXITcoin Express quickly deploys a functional TEXITcoin web wallet." },
+      { title: "TEXITcoin Wallet" },
+      {
+        name: "description",
+        content:
+          "Non-custodial TEXITcoin (TXC) wallet — create, import, send, receive, tokens and bulk payouts, right in your browser.",
+      },
+      { name: "author", content: "TEXITcoin" },
+      { property: "og:title", content: "TEXITcoin Wallet" },
+      {
+        property: "og:description",
+        content:
+          "Non-custodial TEXITcoin (TXC) wallet — create, import, send, receive, tokens and bulk payouts, right in your browser.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
-      { name: "twitter:title", content: "Lovable App" },
-      { name: "twitter:description", content: "TEXITcoin Express quickly deploys a functional TEXITcoin web wallet." },
+      { name: "twitter:title", content: "TEXITcoin Wallet" },
+      {
+        name: "twitter:description",
+        content:
+          "Non-custodial TEXITcoin (TXC) wallet — create, import, send, receive, tokens and bulk payouts, right in your browser.",
+      },
+      { name: "theme-color", content: "#1c236b" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "apple-mobile-web-app-title", content: "TEXITcoin" },
     ],
     links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
+      { rel: "apple-touch-icon", type: "image/png", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
