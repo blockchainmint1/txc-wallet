@@ -45,7 +45,6 @@ function platform(): string {
 export function reportWalletDownloadOnce(): void {
   try {
     if (window.localStorage.getItem(REPORTED_KEY)) return;
-    window.localStorage.setItem(REPORTED_KEY, "1");
   } catch {
     return; // no storage — don't report, don't break the wallet
   }
@@ -55,7 +54,19 @@ export function reportWalletDownloadOnce(): void {
       ref: getHmeRef(),
       metadata: { platform: platform() },
     },
-  }).catch(() => {
-    // Reporting is best-effort; a failed ping must never surface to the user.
-  });
+  })
+    .then((r) => {
+      // Only mark as reported on success so a rejected key doesn't
+      // permanently lose the install event — next unlock retries.
+      if (r.ok) {
+        try {
+          window.localStorage.setItem(REPORTED_KEY, "1");
+        } catch {
+          // ignore
+        }
+      }
+    })
+    .catch(() => {
+      // Reporting is best-effort; a failed ping must never surface to the user.
+    });
 }
