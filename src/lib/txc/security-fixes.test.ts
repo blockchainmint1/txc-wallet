@@ -1,0 +1,26 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { canonicalMnemonic } from "./wallet";
+import { pickChangeAccount, registerChangeLookahead, markChangeUsed, clearChangeLookahead } from "./change";
+import type { AccountKey } from "./wallet";
+
+const acct = (index: number): AccountKey => ({
+  index, label: `c${index}`, address: `addr${index}`, type: "legacy",
+  publicKey: new Uint8Array(), getSigner: async () => { throw new Error("x"); },
+  seedKey: "primary", branch: 1,
+});
+
+describe("recovery phrase cleanup", () => {
+  it("lowercases and collapses spacing and line breaks", () => {
+    expect(canonicalMnemonic("  Abandon  abandon\nABOUT ")).toBe("abandon abandon about");
+  });
+});
+
+describe("fresh change address", () => {
+  beforeEach(() => { localStorage.clear(); clearChangeLookahead(); });
+  it("hands out the next unused change address after one is used", () => {
+    registerChangeLookahead("primary", "legacy", [acct(0), acct(1)]);
+    expect(pickChangeAccount("primary", "legacy")?.index).toBe(0);
+    markChangeUsed(acct(0));
+    expect(pickChangeAccount("primary", "legacy")?.index).toBe(1);
+  });
+});
