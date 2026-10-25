@@ -150,7 +150,7 @@ export function TokenDetailSheet({
                   >
                     {property.url} <ExternalLink className="inline h-3 w-3" />
                   </a>
-                }
+                )}
               />
             )}
             {property?.data && (
