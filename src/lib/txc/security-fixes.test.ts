@@ -1,6 +1,7 @@
 const store = new Map<string, string>();
 (globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), clear: () => store.clear() };
 (globalThis as any).window = globalThis;
+(globalThis as any).dispatchEvent ??= () => true;
 (globalThis as any).CustomEvent ??= class extends Event { detail: unknown; constructor(t: string, o?: { detail?: unknown }) { super(t); this.detail = o?.detail; } };
 import { describe, it, expect, beforeEach } from "vitest";
 import { canonicalMnemonic } from "./wallet";
