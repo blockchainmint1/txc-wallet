@@ -283,3 +283,87 @@ export class PartCollector {
     return this.parts.size;
   }
 }
+
+// ---- Bulk Omni token sends via Vault (Send To Many, 7 per transaction) ----
+export const VAULT_STM_BATCH = 7;
+export const VAULT_DUST = 10_000;
+
+export function chunkRecipients<T>(list: T[], size = VAULT_STM_BATCH): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+export function estimateTokenBatchFee(inputs: number, recipients: number, feeRate: number): number {
+  // legacy inputs, dust outputs, one change, one OP_RETURN (9 + 9n bytes payload)
+  const vbytes = 11 + 148 * inputs + 34 * (recipients + 1) + 20 + 9 + 9 * recipients;
+  return Math.ceil(Math.max(vbytes * feeRate, 250));
+}
+
+export interface TokenBatch {
+  psbtBase64: string;
+  feeSats: number;
+  changeVout: number;
+  changeValue: number;
+}
+
+/**
+ * Build one unsigned token batch. Every input comes from `holder` (Omni sender
+ * = input address) and TXC change returns to `holder`, so the next batch can
+ * spend this batch's change right away (pass `prev`, the signed hex).
+ * 1 recipient → Simple Send (type 0); 2–7 → Send To Many (type 7).
+ */
+export async function buildVaultTokenBatch(args: {
+  pairing: VaultPairing;
+  holder: VaultAddress;
+  propertyId: number;
+  recipients: { address: string; units: bigint }[];
+  feeRate: number;
+  prev?: { hex: string; vout: number; value: number };
+}): Promise<TokenBatch> {
+  const { bitcoin } = await libs();
+  const { esplora } = await import("./esplora");
+  const { buildOmniSendToManyScripts, buildOmniSimpleSendScript } = await import("./omni");
+  const { pairing, holder, propertyId, recipients, feeRate } = args;
+  if (holder.purpose !== "44") throw new Error("Tokens must be sent from a legacy T… address.");
+  if (recipients.length < 1 || recipients.length > VAULT_STM_BATCH) throw new Error("1–7 recipients per batch.");
+  const fpBytes = hexToBytes(pairing.fp);
+  const deriv = [{ masterFingerprint: fpBytes, path: holder.path, pubkey: holder.pubkey }];
+
+  let inputs: { txid: string; vout: number; value: number; hex: string }[];
+  const need = (n: number) => recipients.length * VAULT_DUST + estimateTokenBatchFee(n, recipients.length, feeRate);
+  if (args.prev) {
+    const t = bitcoin.Transaction.fromHex(args.prev.hex);
+    inputs = [{ txid: t.getId(), vout: args.prev.vout, value: args.prev.value, hex: args.prev.hex }];
+  } else {
+    const utxos = (await esplora.addressUtxosResolved(holder.address))
+      .filter((u) => u.status.confirmed)
+      .sort((a, b) => b.value - a.value);
+    inputs = [];
+    let tot = 0;
+    for (const u of utxos) {
+      inputs.push({ txid: u.txid, vout: u.vout, value: u.value, hex: "" });
+      tot += u.value;
+      if (tot >= need(inputs.length)) break;
+    }
+    for (const i of inputs) i.hex = await esplora.txHex(i.txid);
+  }
+  const total = inputs.reduce((s, i) => s + i.value, 0);
+  const fee = estimateTokenBatchFee(inputs.length, recipients.length, feeRate);
+  const change = total - recipients.length * VAULT_DUST - fee;
+  if (change < VAULT_DUST)
+    throw new Error(`Not enough TXC on ${holder.address} to pay dust + fee for this batch.`);
+
+  const psbt = new bitcoin.Psbt({ network: TXC_NETWORK });
+  for (const i of inputs)
+    psbt.addInput({ hash: i.txid, index: i.vout, nonWitnessUtxo: hexToBytes(i.hex), bip32Derivation: deriv });
+  for (const r of recipients) psbt.addOutput({ address: r.address, value: BigInt(VAULT_DUST) });
+  const scripts =
+    recipients.length === 1
+      ? [buildOmniSimpleSendScript(propertyId, recipients[0].units)]
+      : buildOmniSendToManyScripts(propertyId, recipients.map((r, i) => ({ vout: i, amount: r.units })));
+  for (const s of scripts) psbt.addOutput({ script: s, value: 0n });
+  const changeVout = recipients.length + scripts.length;
+  psbt.addOutput({ address: holder.address, value: BigInt(change), bip32Derivation: deriv });
+  return { psbtBase64: psbt.toBase64(), feeSats: fee, changeVout, changeValue: change };
+}
