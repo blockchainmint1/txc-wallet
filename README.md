@@ -48,7 +48,7 @@ ever sees your keys.
 - **Import** a recovery phrase, a single WIF private key, or **restore** an encrypted wallet backup file.
 - **HD groups** — add as many Legacy and SegWit accounts as you like from the same phrase; rename any group by double-clicking it.
 - **Foreign-path rescan** — if your phrase was previously used in another wallet under a different derivation path, the scanner finds those balances and shows them as real, spendable accounts.
-- **Watch-only** — add addresses or an extended public key (xpub) to monitor balances without any spending power.
+- **Watch-only** — add addresses to watch balances with no spending power, and export your xpub so other watch-only tools can track the same wallet.
 - **Legacy migration** — detect and sweep funds from old single-key wallets into the HD structure.
 
 ### Sending & receiving
@@ -72,7 +72,7 @@ ever sees your keys.
 - Installable as a home-screen app (Android, iOS, desktop).
 - Address book, per-address labels, wallet naming.
 - Encrypted wallet backup you can download and restore.
-- Auto-lock, plus a lockout that grows with repeated wrong passwords.
+- One-tap **Lock** wipes the unlocked keys from memory; repeated wrong passwords trigger a growing lockout.
 
 ---
 
