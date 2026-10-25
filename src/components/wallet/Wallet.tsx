@@ -918,6 +918,9 @@ function CreateOrImportScreen({
   const [acknowledged, setAcknowledged] = useState(false);
   const [restoreBlob, setRestoreBlob] = useState<EncryptedBlob | null>(null);
   const [restoreFileName, setRestoreFileName] = useState<string>("");
+  const [vaultSelected, setVaultSelected] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [vaultEntry, setVaultEntry] = useState<"home" | "pair">("pair");
 
   useEffect(() => {
     if (mode === "create" && !mnemonic) {
@@ -1031,7 +1034,9 @@ function CreateOrImportScreen({
       <CardHeader>
         <CardTitle>Set up your wallet</CardTitle>
         <CardDescription>
-          {mode === "create"
+          {vaultSelected
+            ? "HME Vault"
+            : mode === "create"
             ? "A new 12-word seed has been generated. Write it down — anyone with the seed can spend your TXC."
             : mode === "import"
               ? "Restore from a 12/24-word BIP39 seed phrase, or import a single WIF private key."
@@ -1039,11 +1044,21 @@ function CreateOrImportScreen({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <Tabs value={mode} onValueChange={(v) => switchMode(v as "create" | "import" | "restore")}>
-          <TabsList className="grid w-full grid-cols-3">
+        <Tabs value={vaultSelected ? "vault" : mode} onValueChange={(v) => {
+          if (v === "vault") {
+            setVaultSelected(true);
+            setVaultEntry("pair");
+            setVaultOpen(true);
+          } else if (v === "create" || v === "import" || v === "restore") {
+            setVaultSelected(false);
+            switchMode(v);
+          }
+        }}>
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="create">New seed</TabsTrigger>
             <TabsTrigger value="import">Import</TabsTrigger>
             <TabsTrigger value="restore">Restore</TabsTrigger>
+            <TabsTrigger value="vault" className="gap-1"><ScanLine className="h-3.5 w-3.5 shrink-0" /> Vault QR</TabsTrigger>
           </TabsList>
 
           <TabsContent value="create" className="space-y-4 pt-4">
@@ -1137,8 +1152,17 @@ function CreateOrImportScreen({
               </p>
             </div>
           </TabsContent>
+          <TabsContent value="vault" className="space-y-3 pt-4">
+            <Button className="w-full" onClick={() => { setVaultEntry("pair"); setVaultOpen(true); }}>
+              <ScanLine className="mr-2 h-4 w-4" /> Pair a Vault
+            </Button>
+            <Button variant="outline" className="w-full" onClick={() => { setVaultEntry("home"); setVaultOpen(true); }}>
+              <ShieldCheck className="mr-2 h-4 w-4" /> Open linked Vaults
+            </Button>
+          </TabsContent>
         </Tabs>
 
+        {!vaultSelected && <>
         {mode === "restore" ? (
           <div className="border-t border-border pt-4">
             <Label htmlFor="p1">Backup password</Label>
@@ -1167,6 +1191,8 @@ function CreateOrImportScreen({
           {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {mode === "create" ? "Create wallet" : mode === "import" ? "Import wallet" : "Restore wallet"}
         </Button>
+        </>}
+        <VaultSignerDialog open={vaultOpen} onOpenChange={setVaultOpen} initialStep={vaultEntry} />
 
       </CardContent>
     </Card>
