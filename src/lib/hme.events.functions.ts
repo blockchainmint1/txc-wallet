@@ -62,6 +62,9 @@ export const reportHubEvent = createServerFn({ method: "POST" })
         return { ok: false };
       }
       const j = (await res.json()) as { ok?: boolean; member_found?: boolean };
+      console.log(
+        `[hme] hub event accepted: ${data.event} (member_found: ${j.member_found === true})`,
+      );
       return { ok: j.ok === true, member_found: j.member_found === true };
     } catch (e) {
       console.error("[hme] hub event error:", e);
