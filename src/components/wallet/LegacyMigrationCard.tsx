@@ -152,6 +152,11 @@ export function LegacyMigrationCard({ onAddToVault, onMigrated }: Props) {
                   <li key={i} className="flex items-center justify-between gap-2">
                     <span className="truncate font-mono">
                       {d.legacyAddress ?? "(address unknown)"}
+                        {d.addressMismatch && (
+                          <span className="block font-sans text-destructive">
+                            Warning: this key doesn't match the old address — funds there may not move. Keep your old backup.
+                          </span>
+                        )}
                     </span>
                     <span className="flex items-center gap-2">
                       {d.label && <span className="text-muted-foreground">{d.label}</span>}
