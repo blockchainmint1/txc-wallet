@@ -380,6 +380,9 @@ export function Wallet() {
       derivedCount: v.derivedCount ?? 1,
     });
     setStage("wallet");
+    // Tell the honest.money hub once per device that this wallet is in use,
+    // carrying the visitor's affiliate ref so referrers get credit.
+    reportWalletDownloadOnce();
   };
 
   const lock = () => {
