@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ScanLine, X } from "lucide-react";
-import { Scanner } from "@yudiel/react-qr-scanner";
+import { Scanner } from "@/components/wallet/Scanner";
 
 import { Button } from "@/components/ui/button";
 

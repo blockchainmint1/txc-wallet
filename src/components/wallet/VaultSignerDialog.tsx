@@ -2,7 +2,7 @@
 // a (cycling) QR for Vault to sign, scan the signed result back, broadcast.
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Scanner } from "@yudiel/react-qr-scanner";
+import { Scanner } from "@/components/wallet/Scanner";
 import { Loader2, ShieldCheck, Trash2, ScanLine, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -72,12 +72,9 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
           }}
           onError={(e) => {
             console.warn("[vault scanner]", e);
-            const name = e instanceof Error ? e.name : "";
-            // Only real "can't open the camera" failures are worth showing; other
-            // hiccups (torch/zoom not supported on laptop cams) are harmless.
-            if (["NotAllowedError", "NotFoundError", "NotReadableError", "SecurityError"].includes(name)) {
-              setCamErr(e instanceof Error ? e.message : "Camera failed to start");
-            }
+            // The library supplies { kind, message, cause }, not an Error.
+            // Decoder failures stop detection even when the video stays visible.
+            setCamErr(e.message || "QR reader stopped");
           }}
           allowMultiple
           scanDelay={150}
@@ -86,7 +83,10 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
         />
         <div className="space-y-1.5 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
           {camErr ? (
-            <p className="text-destructive">Camera problem: {camErr}. Check the browser's camera permission for this site.</p>
+            <>
+              <p className="text-destructive">QR scanner stopped: {camErr}</p>
+              <p>Close and reopen the scanner to retry. If camera access was denied, allow it for this site.</p>
+            </>
           ) : total > 0 ? (
             <>
               <div className="flex items-center justify-between">
