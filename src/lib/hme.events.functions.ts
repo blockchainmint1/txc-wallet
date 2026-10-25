@@ -47,6 +47,7 @@ export const reportHubEvent = createServerFn({ method: "POST" })
         method: "POST",
         headers: {
           Authorization: `Bearer ${key}`,
+          "X-HME-Site": HME_SERVICE,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
