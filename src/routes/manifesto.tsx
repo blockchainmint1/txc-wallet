@@ -88,9 +88,6 @@ function Manifesto() {
           </a>
         </li>
         <li>
-          ZCU: <a href="https://zerochill.com/build" className="underline">zerochill.com/build</a>
-        </li>
-        <li>
           The umbrella:{" "}
           <a href="https://honest.money" className="underline">
             honest.money

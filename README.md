@@ -225,7 +225,6 @@ This wallet is one piece of the [Honest Money Ecosystem](https://honest.money) â
 networks (TXC, ISK, ZCU), coins, tools, apps and dapps built around honest money.
 
 - TEXITcoin blockchain & Omni Layer: <https://texitcoin.org/build>
-- ZCU: <https://zerochill.com/build>
 - TEXITcoin explorer: <https://mempool.texitcoin.org>
 
 ---
