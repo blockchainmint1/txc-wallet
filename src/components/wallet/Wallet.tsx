@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import QRCode from "qrcode";
-import { Scanner } from "@yudiel/react-qr-scanner";
+import { Scanner } from "@/components/wallet/Scanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

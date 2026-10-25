@@ -1,0 +1,45 @@
+import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import type { Scanner as CameraScanner } from "@yudiel/react-qr-scanner";
+
+type ScannerProps = ComponentProps<typeof CameraScanner>;
+let readerPromise: Promise<ComponentType<ScannerProps>> | undefined;
+
+function loadReader() {
+  readerPromise ??= (async () => {
+    const { prepareZXingModule } = await import("barcode-detector/ponyfill");
+    prepareZXingModule({
+      overrides: {
+        locateFile: (path: string, prefix: string) => path.endsWith(".wasm")
+          ? "/wasm/zxing-reader-3.0.3.wasm"
+          : prefix + path,
+      },
+      fireImmediately: false,
+    });
+    return (await import("@yudiel/react-qr-scanner")).Scanner;
+  })().catch((error: unknown) => {
+    readerPromise = undefined;
+    throw error;
+  });
+  return readerPromise;
+}
+
+export function Scanner(props: ScannerProps) {
+  const [Reader, setReader] = useState<ComponentType<ScannerProps> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    loadReader().then((reader) => {
+      if (!cancelled) setReader(() => reader);
+    }).catch((cause: unknown) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : "Couldn't start QR reader");
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  if (!Reader) return (
+    <div className="flex aspect-square items-center justify-center bg-muted text-sm text-muted-foreground" role="status">
+      {error || "Starting QR reader…"}
+    </div>
+  );
+  return <Reader formats={["qr_code"]} sound={false} {...props} />;
+}
