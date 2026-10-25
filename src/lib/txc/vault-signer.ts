@@ -128,6 +128,8 @@ function hexToBytes(hex: string) {
   return out;
 }
 
+const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
 export interface UnsignedVaultTx {
   psbtBase64: string;
   feeSats: number;
@@ -231,7 +233,7 @@ export async function checkSignedTx(psbtBase64: string, signedHex: string): Prom
   if (tx.ins.length !== unsigned.length) throw new Error("Signed transaction doesn't match this send.");
   tx.ins.forEach((inp, i) => {
     const a = unsigned[i];
-    if (inp.index !== a.index || Buffer.from(inp.hash).toString("hex") !== Buffer.from(a.hash).toString("hex"))
+    if (inp.index !== a.index || toHex(inp.hash) !== toHex(a.hash))
       throw new Error("Signed transaction doesn't match this send.");
   });
   const outs = psbt.txOutputs;
