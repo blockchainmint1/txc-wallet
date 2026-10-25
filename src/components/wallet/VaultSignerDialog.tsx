@@ -35,27 +35,112 @@ type Step = "home" | "pair" | "bulk" | "send" | "show" | "scanSigned" | "done";
 
 export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hint: string }) {
   const col = useRef(new PartCollector());
-  const [prog, setProg] = useState<string>("");
+  const [held, setHeld] = useState<number[]>([]);
+  const [total, setTotal] = useState(0);
+  const [camErr, setCamErr] = useState("");
+  const [elapsed, setElapsed] = useState(0);
+  const [showPaste, setShowPaste] = useState(false);
+  const [paste, setPaste] = useState("");
+
+  useEffect(() => {
+    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const feed = (raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    try {
+      const done = col.current.add(text);
+      if (done) onText(done);
+      else {
+        setHeld(col.current.held);
+        setTotal(col.current.total);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Bad QR");
+    }
+  };
+
+  const got = held.length;
   return (
-    <div className="overflow-hidden rounded-md border border-border">
-      <Scanner
-        onScan={(r) => {
-          const raw = r[0]?.rawValue?.trim();
-          if (!raw) return;
-          try {
-            const done = col.current.add(raw);
-            if (done) onText(done);
-            else setProg(`Got ${col.current.have} of ${col.current.total} parts…`);
-          } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Bad QR");
-          }
-        }}
-        allowMultiple
-        scanDelay={150}
-        constraints={{ facingMode: "environment" }}
-        styles={{ container: { width: "100%" } }}
-      />
-      <p className="bg-muted/40 px-2 py-1 text-xs text-muted-foreground">{prog || hint}</p>
+    <div className="space-y-2">
+      <div className="overflow-hidden rounded-md border border-border">
+        <Scanner
+          onScan={(r) => {
+            const raw = r[0]?.rawValue;
+            if (raw) feed(raw);
+          }}
+          onError={(e) => setCamErr(e instanceof Error ? e.message : "Camera failed to start")}
+          allowMultiple
+          scanDelay={150}
+          constraints={{ facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }}
+          styles={{ container: { width: "100%" } }}
+        />
+        <div className="space-y-1.5 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+          {camErr ? (
+            <p className="text-destructive">Camera problem: {camErr}. Check the browser's camera permission for this site.</p>
+          ) : total > 0 ? (
+            <>
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-foreground">
+                  Captured {got} of {total} parts
+                </span>
+                <span>{Math.round((got / total) * 100)}%</span>
+              </div>
+              <Progress value={(got / total) * 100} className="h-1.5" />
+              {total <= 40 && (
+                <div className="flex flex-wrap gap-0.5 pt-0.5">
+                  {Array.from({ length: total }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`h-2 w-2 rounded-sm ${held.includes(i + 1) ? "bg-primary" : "bg-muted-foreground/25"}`}
+                      title={`Part ${i + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+              <p>Keep pointing — the QR cycles through the parts.</p>
+            </>
+          ) : (
+            <>
+              <p className="flex items-center gap-1.5">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                </span>
+                Camera is on — looking for a QR code…
+              </p>
+              <p>{hint}</p>
+              {elapsed >= 8 && (
+                <p className="text-amber-600 dark:text-amber-400">
+                  Nothing yet? Fill the square with the QR, hold steady, and turn the phone's brightness up.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        onClick={() => setShowPaste((s) => !s)}
+      >
+        {showPaste ? "Hide text option" : "Camera not working? Paste the code as text"}
+      </button>
+      {showPaste && (
+        <div className="space-y-1.5">
+          <textarea
+            value={paste}
+            onChange={(e) => setPaste(e.target.value)}
+            placeholder='Paste what Vault shows as text (starts with {"hmvault":1… or HMQR2:…)'
+            className="h-20 w-full rounded-md border border-border bg-background p-2 font-mono text-xs"
+          />
+          <Button size="sm" variant="outline" className="w-full" disabled={!paste.trim()} onClick={() => feed(paste)}>
+            Use pasted code
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
