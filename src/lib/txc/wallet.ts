@@ -93,6 +93,10 @@ export interface AccountKey {
    * group of one). Undefined = legacy/unknown — treated as standalone.
    */
   seedKey?: string;
+  /** 0 = receive branch (default), 1 = change branch. */
+  branch?: 0 | 1;
+  /** True for addresses on another wallet's derivation path (not ours). */
+  foreign?: boolean;
 }
 
 export interface Signer {
