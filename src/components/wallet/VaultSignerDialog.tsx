@@ -25,11 +25,12 @@ import {
   type VaultPairing,
 } from "@/lib/txc/vault-signer";
 import { TXC_EXPLORER_TX } from "@/lib/txc/network";
+import { VaultBulkTokenPanel } from "./VaultBulkTokenPanel";
 import { satsToTxc } from "@/lib/txc/units";
 
-type Step = "home" | "pair" | "send" | "show" | "scanSigned" | "done";
+type Step = "home" | "pair" | "bulk" | "send" | "show" | "scanSigned" | "done";
 
-function MultiScanner({ onText, hint }: { onText: (t: string) => void; hint: string }) {
+export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hint: string }) {
   const col = useRef(new PartCollector());
   const [prog, setProg] = useState<string>("");
   return (
@@ -56,7 +57,7 @@ function MultiScanner({ onText, hint }: { onText: (t: string) => void; hint: str
   );
 }
 
-function CyclingQr({ text }: { text: string }) {
+export function CyclingQr({ text }: { text: string }) {
   const parts = useMemo(() => toParts(text), [text]);
   const [i, setI] = useState(0);
   const [img, setImg] = useState("");
@@ -206,6 +207,7 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
                         <div>Balance: <span className="font-mono font-semibold">{satsToTxc(balance)} TXC</span></div>
                         {nextReceive && <div className="break-all text-xs">Receive to: <span className="font-mono">{nextReceive.address}</span></div>}
                         <Button size="sm" className="w-full" onClick={() => { setErr(""); setStep("send"); }}>Send with Vault</Button>
+                        <Button size="sm" variant="outline" className="w-full" onClick={() => { setErr(""); setStep("bulk"); }}>Bulk TSD / tokens with Vault</Button>
                       </>
                     )}
                   </div>
@@ -237,6 +239,10 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
             />
             <Button variant="ghost" className="w-full" onClick={() => setStep("home")}>Back</Button>
           </div>
+        )}
+
+        {step === "bulk" && active && addrs && (
+          <VaultBulkTokenPanel pairing={active} addresses={addrs} onBack={() => setStep("home")} />
         )}
 
         {step === "send" && (
