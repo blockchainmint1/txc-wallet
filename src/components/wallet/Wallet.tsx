@@ -1638,7 +1638,7 @@ function WalletScreen({
           className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
           title="Sign payments offline with HME Vault by QR"
         >
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">HME Vault</span>
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Add Vault</span>
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
