@@ -316,6 +316,9 @@ export class PartCollector {
   get have() {
     return this.parts.size;
   }
+  get held(): number[] {
+    return [...this.parts.keys()].sort((a, b) => a - b);
+  }
 }
 
 // ---- Bulk Omni token sends via Vault (Send To Many, 7 per transaction) ----
