@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
 import type { Scanner as CameraScanner } from "@yudiel/react-qr-scanner";
+import { toast } from "sonner";
 
 type ScannerProps = ComponentProps<typeof CameraScanner>;
 let readerPromise: Promise<ComponentType<ScannerProps>> | undefined;
@@ -7,13 +8,13 @@ let readerPromise: Promise<ComponentType<ScannerProps>> | undefined;
 function loadReader() {
   readerPromise ??= (async () => {
     const { prepareZXingModule } = await import("barcode-detector/ponyfill");
-    prepareZXingModule({
+    await prepareZXingModule({
       overrides: {
         locateFile: (path: string, prefix: string) => path.endsWith(".wasm")
           ? "/wasm/zxing-reader-3.0.3.wasm"
           : prefix + path,
       },
-      fireImmediately: false,
+      fireImmediately: true,
     });
     return (await import("@yudiel/react-qr-scanner")).Scanner;
   })().catch((error: unknown) => {
@@ -41,5 +42,12 @@ export function Scanner(props: ScannerProps) {
       {error || "Starting QR reader…"}
     </div>
   );
-  return <Reader formats={["qr_code"]} sound={false} {...props} />;
+  return <Reader {...props} formats={["qr_code"]} sound={false} onError={(failure) => {
+    const cameraKinds = ["permission-denied", "no-camera", "in-use", "overconstrained", "insecure-context", "security"];
+    const message = cameraKinds.includes(failure.kind)
+      ? `Camera unavailable: ${failure.message}. Check camera access for this site, then reopen the scanner.`
+      : `QR reader stopped: ${failure.message}. Close and reopen the scanner to retry.`;
+    toast.error(message);
+    props.onError?.(failure);
+  }} />;
 }

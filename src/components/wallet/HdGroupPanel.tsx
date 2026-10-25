@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { Scanner } from "@yudiel/react-qr-scanner";
+import { Scanner } from "@/components/wallet/Scanner";
 import {
   ArrowDownLeft,
   ArrowUpRight,
