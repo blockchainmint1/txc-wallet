@@ -38,6 +38,7 @@ import {
 import {
   generateMnemonic,
   validateMnemonic,
+  canonicalMnemonic,
   deriveAccount,
   deriveHdAccountAt,
   deriveHdAccountAtBase,

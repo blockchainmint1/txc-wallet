@@ -114,7 +114,7 @@ export function BulkTokenSend({
     const total = totals.units !== null ? formatOmniAmount(totals.units, divisible) : "?";
     if (
       !confirm(
-        `Send ${total} ${tokenName} to ${list.length} recipient${list.length === 1 ? "" : "s"}?\n\n` +
+        `Send ${total} "${tokenName}" (Omni token #${propertyId}) to ${list.length} recipient${list.length === 1 ? "" : "s"}?\n\n` +
           (stm
             ? `Multi-send: ${Math.ceil(list.length / STM_BATCH_SIZE)} transaction(s) with up to ${STM_BATCH_SIZE} recipients each.`
             : `${list.length} separate transactions will be broadcast, each with a TXC dust output + fee.`),
