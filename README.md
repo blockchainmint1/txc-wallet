@@ -58,6 +58,8 @@ ever sees your keys.
 - **Live fee rate** pulled from the network's recommended-fees API, rounded up so payments don't stick.
 - **Conflict-aware errors** — if a send can't be relayed (a mempool conflict, missing inputs), the wallet tells you exactly why instead of failing silently.
 
+![The send panel: recipient, amount and fee controls](docs/screenshot-send.png)
+
 ### Tokens
 - Omni Layer balances, history, and sends on the same address as your coin.
 - **Curated / All** toggle so random token spam doesn't clutter the list, plus your own allowlist.
