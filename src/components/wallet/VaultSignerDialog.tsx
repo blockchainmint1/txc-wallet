@@ -211,7 +211,34 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
                 </div>
                 {active?.fp === p.fp && (
                   <div className="mt-2 space-y-2 text-sm">
-                    {scanning ? <p className="text-xs text-muted-foreground">Finding your Vault addresses…</p> : balance != null && (
+                    {scanning ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          {scanPhase === "balances" || !scanProg ? (
+                            <span>Adding up balances…</span>
+                          ) : (
+                            <span>
+                              Scanning {scanProg.label} addresses ({scanProg.chain} of {scanProg.chains}) —{" "}
+                              {scanProg.checked} checked, {scanProg.found} in use
+                            </span>
+                          )}
+                        </div>
+                        <Progress
+                          value={
+                            scanPhase === "balances" || !scanProg
+                              ? 95
+                              : Math.min(
+                                  95,
+                                  ((scanProg.chain - 1 + scanProg.empty / GAP) / scanProg.chains) * 100,
+                                )
+                          }
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          First scan checks each address on the explorer — usually under a minute.
+                        </p>
+                      </div>
+                    ) : balance != null && (
                       <>
                         <div>Balance: <span className="font-mono font-semibold">{satsToTxc(balance)} TXC</span></div>
                         {nextReceive && <div className="break-all text-xs">Receive to: <span className="font-mono">{nextReceive.address}</span></div>}
