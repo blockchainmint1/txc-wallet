@@ -152,7 +152,19 @@ export function VaultBulkTokenPanel({
       setCur((c) => c + 1);
       toast.success(`Batch ${cur + 1} of ${batches.length} sent`);
     } catch (e) {
-      setErr(`Batch ${cur + 1} wasn't sent: ${e instanceof Error ? e.message : "broadcast failed"}. Nothing later was sent — you can rescan or stop here.`);
+      const raw = e instanceof Error ? e.message : "broadcast failed";
+      const stale = /missingorspent|mempool-conflict|missing-inputs|already spent/i.test(raw);
+      if (stale) {
+        // The coins this batch used were spent by another transaction meanwhile.
+        // Throw away the old signing request so the next one uses fresh coins.
+        setCurrent(null);
+        setErr(
+          `Batch ${cur + 1} wasn't sent: the TXC coins it used were already spent by another transaction from this address (${raw}). ` +
+            `Nothing was lost and nothing later was sent. Wait for your other pending sends from this address to confirm, then tap "Prepare batch ${cur + 1}" to build a fresh one and sign it again in Vault.`,
+        );
+      } else {
+        setErr(`Batch ${cur + 1} wasn't sent: ${raw}. Nothing later was sent — you can rescan or stop here.`);
+      }
     } finally {
       setBusy(false);
     }
