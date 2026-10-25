@@ -14,6 +14,7 @@ import {
   buildVaultPsbt,
   checkSignedTx,
   discoverVault,
+  GAP,
   loadPairings,
   parsePairing,
   PartCollector,
@@ -23,7 +24,9 @@ import {
   type UnsignedVaultTx,
   type VaultAddress,
   type VaultPairing,
+  type VaultScanProgress,
 } from "@/lib/txc/vault-signer";
+import { Progress } from "@/components/ui/progress";
 import { TXC_EXPLORER_TX } from "@/lib/txc/network";
 import { VaultBulkTokenPanel } from "./VaultBulkTokenPanel";
 import { satsToTxc } from "@/lib/txc/units";
@@ -109,9 +112,12 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
     setScanning(true);
     setAddrs(null);
     setBalance(null);
+    setScanProg(null);
+    setScanPhase("addresses");
     try {
-      const list = await discoverVault(p);
+      const list = await discoverVault(p, setScanProg);
       setAddrs(list);
+      setScanPhase("balances");
       const { esplora, addressBalanceSats } = await import("@/lib/txc/esplora");
       let sum = 0;
       for (const a of list.filter((x) => x.used)) {
@@ -122,6 +128,7 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
       toast.error(e instanceof Error ? e.message : "Couldn't load Vault balance");
     } finally {
       setScanning(false);
+      setScanProg(null);
     }
   };
 
