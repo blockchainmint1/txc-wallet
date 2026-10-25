@@ -24,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { markChangeUsed, pickChangeAccount } from "@/lib/txc/change";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -207,6 +208,8 @@ export function HdGroupPanel({
     const byType = new Map<AddressType, AddrSnapshot[]>();
     for (const s of snapshots) {
       if (s.account.index < 0) continue;
+      // Never hand out a change-branch or another wallet's path as "receive".
+      if (s.account.branch === 1 || s.account.foreign) continue;
       const list = byType.get(s.account.type) ?? [];
       list.push(s);
       byType.set(s.account.type, list);
@@ -708,19 +711,25 @@ function HdSendPanel({
       // Never route pooled-spend change to the group's generic receive address:
       // that address may belong to a foreign path which contributed no inputs.
       // Return it to the account that supplied the largest share of this spend.
-      const changeAccount = inputs.reduce<{ account: AccountKey; total: number } | null>((largest, entry) => {
+      const largestInput = inputs.reduce<{ account: AccountKey; total: number } | null>((largest, entry) => {
         const entryTotal = entry.utxos.reduce((sum, utxo) => sum + utxo.value, 0);
         return !largest || entryTotal > largest.total
           ? { account: entry.account, total: entryTotal }
           : largest;
       }, null)?.account;
-      if (!changeAccount) throw new Error("Couldn't determine a safe change address");
-      const changeAddress = changeAccount.address;
+      if (!largestInput) throw new Error("Couldn't determine a safe change address");
+      // Prefer a fresh, unused change address (/1/i) of the same seed and type;
+      // fall back to the largest input's own address.
+      const freshChange = largestInput.seedKey
+        ? pickChangeAccount(largestInput.seedKey, largestInput.type)
+        : null;
+      const changeAddress = (freshChange ?? largestInput).address;
 
       const { hex, feeSats } = await buildAndSignPooled({
         inputs,
         outputs,
         changeAddress,
+        changeAccount: freshChange ?? undefined,
         feeRate,
       });
 
@@ -742,6 +751,7 @@ function HdSendPanel({
         return;
       }
       const txid = await esplora.broadcast(hex);
+      if (freshChange) markChangeUsed(freshChange);
       toast.success("Broadcasted", {
         description: txid,
         action: { label: "View", onClick: () => window.open(TXC_EXPLORER_TX(txid), "_blank") },
