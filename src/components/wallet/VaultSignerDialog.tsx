@@ -39,8 +39,6 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
   const [total, setTotal] = useState(0);
   const [camErr, setCamErr] = useState("");
   const [elapsed, setElapsed] = useState(0);
-  const [showPaste, setShowPaste] = useState(false);
-  const [paste, setPaste] = useState("");
 
   useEffect(() => {
     const t = setInterval(() => setElapsed((s) => s + 1), 1000);
@@ -121,26 +119,6 @@ export function MultiScanner({ onText, hint }: { onText: (t: string) => void; hi
           )}
         </div>
       </div>
-      <button
-        type="button"
-        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-        onClick={() => setShowPaste((s) => !s)}
-      >
-        {showPaste ? "Hide text option" : "Camera not working? Paste the code as text"}
-      </button>
-      {showPaste && (
-        <div className="space-y-1.5">
-          <textarea
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            placeholder='Paste what Vault shows as text (starts with {"hmvault":1… or HMQR2:…)'
-            className="h-20 w-full rounded-md border border-border bg-background p-2 font-mono text-xs"
-          />
-          <Button size="sm" variant="outline" className="w-full" disabled={!paste.trim()} onClick={() => feed(paste)}>
-            Use pasted code
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
