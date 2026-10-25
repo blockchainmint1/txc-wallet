@@ -34,11 +34,20 @@ async function proxy(request: Request, path: string): Promise<Response> {
 
   const res = await fetch(target, init);
   const body = await res.text();
+  // Never reflect the upstream content-type: a compromised explorer must not be
+  // able to serve HTML/script on the wallet's own origin. Only JSON or plain text.
+  const upstreamType = (res.headers.get("content-type") || "").toLowerCase();
+  const contentType = upstreamType.includes("application/json")
+    ? "application/json; charset=utf-8"
+    : "text/plain; charset=utf-8";
   return new Response(body, {
     status: res.status,
     headers: {
-      "content-type": res.headers.get("content-type") ?? "text/plain; charset=utf-8",
+      "content-type": contentType,
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "content-disposition": "inline",
     },
   });
 }

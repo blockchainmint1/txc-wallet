@@ -106,6 +106,15 @@ export async function generateMnemonic(strength: 128 | 256 = 128): Promise<strin
   return entropyToMnemonic(randomEntropy(strength / 8));
 }
 
+/**
+ * Standard form of a recovery phrase: lowercase, single spaces. Applied on
+ * import so the seed matches what Electrum/Ledger/Trezor derive from the same
+ * words. Existing stored phrases are NOT rewritten (that would move addresses).
+ */
+export function canonicalMnemonic(mnemonic: string): string {
+  return mnemonic.normalize("NFKD").trim().toLowerCase().split(/\s+/).join(" ");
+}
+
 export async function validateMnemonic(mnemonic: string): Promise<boolean> {
   const words = mnemonic.trim().toLowerCase().split(/\s+/);
   if (![12, 15, 18, 21, 24].includes(words.length)) return false;

@@ -381,12 +381,13 @@ export function Wallet() {
     const newAccounts: AccountKey[] = [];
 
     if (text.split(/\s+/).length >= 12) {
-      const ok = await validateMnemonic(text);
+      const phrase = canonicalMnemonic(text);
+      const ok = await validateMnemonic(phrase);
       if (!ok) throw new Error("Invalid BIP39 mnemonic");
       const existing = updated.extraSeeds ?? [];
-      const entry = { mnemonic: text, label: label?.trim() || `Seed ${existing.length + 2}`, derivedCount: 1 };
+      const entry = { mnemonic: phrase, label: label?.trim() || `Seed ${existing.length + 2}`, derivedCount: 1 };
       updated.extraSeeds = [...existing, entry];
-      const acct = await deriveAccount(text, 0);
+      const acct = await deriveAccount(phrase, 0);
       newAccounts.push({ ...acct, label: `${entry.label} #1` });
     } else {
       const acct = await importWif(text, label?.trim() || undefined);
@@ -893,13 +894,14 @@ function CreateOrImportScreen({
         const v = importValue.trim();
         if (!v) return toast.error("Paste a seed phrase or WIF");
         if (v.split(/\s+/).length >= 12) {
-          const ok = await validateMnemonic(v);
+          const phrase = canonicalMnemonic(v);
+          const ok = await validateMnemonic(phrase);
           if (!ok) {
             toast.error("Invalid BIP39 mnemonic");
             setBusy(false);
             return;
           }
-          payload.mnemonic = v;
+          payload.mnemonic = phrase;
         } else {
           try {
             const acct = await importWif(v);

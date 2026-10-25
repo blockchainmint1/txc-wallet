@@ -1,6 +1,7 @@
 // TXC fiat price via CoinMarketCap. Server-only — CMC_API_KEY lives in
 // process.env and never reaches the browser.
 import { createServerFn } from "@tanstack/react-start";
+import { TOKEN_PRICE_FEEDS } from "@/lib/txc/tokens";
 
 export interface PriceSnapshot {
   time: number;
@@ -50,6 +51,13 @@ async function fetchCmcUsd(slug: string): Promise<number | null> {
 }
 
 /** USD price for an arbitrary CMC-listed token, by slug. Null when unlisted. */
+// Only slugs the wallet actually prices may hit CoinMarketCap on our key.
+function allowedSlugs(): Set<string> {
+  const s = new Set<string>([CMC_SLUG]);
+  for (const f of Object.values(TOKEN_PRICE_FEEDS)) if (f.type === "cmc") s.add(f.slug);
+  return s;
+}
+
 export const getTokenUsdPrice = createServerFn({ method: "GET" })
   .inputValidator((data) => {
     const slug = (data as { slug?: unknown })?.slug;
@@ -58,7 +66,9 @@ export const getTokenUsdPrice = createServerFn({ method: "GET" })
     }
     return { slug };
   })
-  .handler(async ({ data }): Promise<number | null> => fetchCmcUsd(data.slug));
+  .handler(async ({ data }): Promise<number | null> =>
+    allowedSlugs().has(data.slug) ? fetchCmcUsd(data.slug) : null,
+  );
 
 export const getTxcPrice = createServerFn({ method: "GET" }).handler(
   async (): Promise<PriceSnapshot | null> => {
