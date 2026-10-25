@@ -90,6 +90,8 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [addrs, setAddrs] = useState<VaultAddress[] | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [scanProg, setScanProg] = useState<VaultScanProgress | null>(null);
+  const [scanPhase, setScanPhase] = useState<"addresses" | "balances">("addresses");
   const [step, setStep] = useState<Step>("home");
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
