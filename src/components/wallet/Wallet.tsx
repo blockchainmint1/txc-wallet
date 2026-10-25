@@ -31,6 +31,7 @@ import { hasLegacyWalletData } from "@/lib/txc/legacy-import";
 import { isMigrationDone } from "@/lib/txc/legacy-detect";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { devError } from "@/lib/txc/log";
+import { reportWalletDownloadOnce } from "@/lib/hme";
 import {
   encryptJson,
   decryptJson,
@@ -380,6 +381,9 @@ export function Wallet() {
       derivedCount: v.derivedCount ?? 1,
     });
     setStage("wallet");
+    // Tell the honest.money hub once per device that this wallet is in use,
+    // carrying the visitor's affiliate ref so referrers get credit.
+    reportWalletDownloadOnce();
   };
 
   const lock = () => {

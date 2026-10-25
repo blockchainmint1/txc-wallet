@@ -38,7 +38,9 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
-  // Strict CSP for a wallet: no third-party script/XHR origins.
+  // Strict CSP for a wallet: no third-party script/XHR origins, with one
+  // deliberate exception — https://honest.money serves the ecosystem
+  // referral snippet (hm.js) and its visit ping (see honest.money/api).
   // 'wasm-unsafe-eval' is required for the secp256k1 WASM module.
   // 'unsafe-inline' on script-src is required because TanStack Start emits
   // inline <script> tags for SSR hydration (router state, dehydrated query
@@ -47,14 +49,14 @@ const SECURITY_HEADERS: Record<string, string> = {
   // them — so XSS exposure here is limited to the rest of our React tree,
   // which is already constrained by React's escaping.
   // All explorer traffic goes through the same-origin /api/esplora proxy,
-  // so no third-party XHR origin is needed here.
+  // so no other third-party XHR origin is needed here.
   "Content-Security-Policy": [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://honest.money",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://honest.money",
     "media-src 'self' blob:",
     "frame-ancestors 'none'",
     "base-uri 'self'",

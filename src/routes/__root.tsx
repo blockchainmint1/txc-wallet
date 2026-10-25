@@ -107,6 +107,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", type: "image/x-icon", href: "/favicon.ico" },
       { rel: "apple-touch-icon", type: "image/png", href: "/apple-touch-icon.png" },
     ],
+    scripts: [
+      // Honest Money ecosystem referral snippet — saves ?ref= in a 30-day
+      // hm_ref cookie and counts the landing in affiliate stats.
+      { src: "https://honest.money/hm.js", async: true },
+    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
