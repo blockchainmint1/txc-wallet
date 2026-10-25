@@ -139,16 +139,18 @@ export function TokenDetailSheet({
             {property?.url && (
               <InfoRow
                 k="URL"
-                v={
+                v={!/^https?:\/\//i.test(property.url.trim()) ? (
+                  <span className="break-all text-xs">{property.url}</span>
+                ) : (
                   <a
-                    href={property.url}
+                    href={property.url.trim()}
                     target="_blank"
                     rel="noreferrer"
                     className="break-all text-xs text-primary hover:underline"
                   >
                     {property.url} <ExternalLink className="inline h-3 w-3" />
                   </a>
-                }
+                )}
               />
             )}
             {property?.data && (

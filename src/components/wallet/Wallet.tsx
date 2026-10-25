@@ -9,6 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import {
+  CHANGE_LOOKAHEAD,
+  CHANGE_USED_EVENT,
+  changeHighWater,
+  clearChangeLookahead,
+  registerChangeLookahead,
+} from "@/lib/txc/change";
 import { Toaster } from "@/components/ui/sonner";
 import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, ScanLine, ExternalLink, Trash2, FileSignature, Terminal, KeyRound, ChevronDown, Download, Activity, Gauge, Hash, DollarSign, ArrowDownLeft, ArrowUpRight, Archive, ArchiveRestore, BookUser, ShieldCheck, Settings, ShieldAlert, ArrowLeftRight, Key, GripVertical } from "lucide-react";
 import { loadOrder, saveOrder, applyOrder } from "@/lib/txc/order";
@@ -38,6 +45,7 @@ import {
 import {
   generateMnemonic,
   validateMnemonic,
+  canonicalMnemonic,
   deriveAccount,
   deriveHdAccountAt,
   deriveHdAccountAtBase,
@@ -198,7 +206,35 @@ async function derivePathEntries(
   return out;
 }
 
+/**
+ * Derive this app's own change-branch addresses for one seed: every index the
+ * vault or the local high-water mark says was used (visible accounts), plus a
+ * hidden lookahead of fresh ones used for pooled-send change.
+ */
+async function deriveNativeChange(
+  mnemonic: string,
+  seedKey: string,
+  type: "legacy" | "segwit",
+  vaultCount: number,
+  label: (i: number, a: AccountKey) => string,
+): Promise<AccountKey[]> {
+  const used = Math.max(vaultCount, changeHighWater(seedKey, type));
+  const out: AccountKey[] = [];
+  for (let i = 0; i < used; i++) {
+    const a = await deriveHdAccountAt(mnemonic, type, 1, i);
+    out.push({ ...a, label: label(i, a), seedKey });
+  }
+  const ahead: AccountKey[] = [];
+  for (let i = used; i < used + CHANGE_LOOKAHEAD; i++) {
+    const a = await deriveHdAccountAt(mnemonic, type, 1, i);
+    ahead.push({ ...a, label: label(i, a), seedKey });
+  }
+  registerChangeLookahead(seedKey, type, ahead);
+  return out;
+}
+
 async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
+  clearChangeLookahead();
   const list: AccountKey[] = [];
   if (vault.mnemonic) {
     for (let i = 0; i < Math.max(1, vault.derivedCount); i++) {
@@ -211,14 +247,8 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
     }
     // Change-branch (/1) addresses hold real funds after any send — they must
     // be part of the account list or their balance goes missing.
-    for (let i = 0; i < (vault.changeDerivedCount ?? 0); i++) {
-      const a = await deriveHdAccountAt(vault.mnemonic, "legacy", 1, i);
-      list.push({ ...a, seedKey: "primary" });
-    }
-    for (let i = 0; i < (vault.segwitChangeDerivedCount ?? 0); i++) {
-      const a = await deriveHdAccountAt(vault.mnemonic, "segwit", 1, i);
-      list.push({ ...a, seedKey: "primary" });
-    }
+    list.push(...(await deriveNativeChange(vault.mnemonic, "primary", "legacy", vault.changeDerivedCount ?? 0, (_i, a) => a.label)));
+    list.push(...(await deriveNativeChange(vault.mnemonic, "primary", "segwit", vault.segwitChangeDerivedCount ?? 0, (_i, a) => a.label)));
     for (const a of await derivePathEntries(vault.mnemonic, vault.extraPaths, "primary")) {
       list.push(a);
     }
@@ -232,14 +262,10 @@ async function deriveAllAccounts(vault: VaultPayload): Promise<AccountKey[]> {
       const acct = await deriveAccount(s.mnemonic, i, "segwit");
       list.push({ ...acct, label: s.label ? `${s.label} sw#${i + 1}` : acct.label, seedKey: `extra:${si}` });
     }
-    for (let i = 0; i < (s.changeDerivedCount ?? 0); i++) {
-      const acct = await deriveHdAccountAt(s.mnemonic, "legacy", 1, i);
-      list.push({ ...acct, label: s.label ? `${s.label} change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
-    }
-    for (let i = 0; i < (s.segwitChangeDerivedCount ?? 0); i++) {
-      const acct = await deriveHdAccountAt(s.mnemonic, "segwit", 1, i);
-      list.push({ ...acct, label: s.label ? `${s.label} sw change#${i + 1}` : acct.label, seedKey: `extra:${si}` });
-    }
+    list.push(...(await deriveNativeChange(s.mnemonic, `extra:${si}`, "legacy", s.changeDerivedCount ?? 0,
+      (i, a) => (s.label ? `${s.label} change#${i + 1}` : a.label))));
+    list.push(...(await deriveNativeChange(s.mnemonic, `extra:${si}`, "segwit", s.segwitChangeDerivedCount ?? 0,
+      (i, a) => (s.label ? `${s.label} sw change#${i + 1}` : a.label))));
     for (const acct of await derivePathEntries(s.mnemonic, s.extraPaths, `extra:${si}`)) {
       list.push(acct);
     }
@@ -298,6 +324,22 @@ function triggerVaultDownload(): void {
 export function Wallet() {
   const [stage, setStage] = useState<Stage>("boot");
   const [session, setSession] = useState<WalletSession | null>(null);
+
+  // A pooled send just used a fresh change address: show it right away so its
+  // balance appears without needing to lock and unlock.
+  useEffect(() => {
+    const onUsed = (e: Event) => {
+      const acct = (e as CustomEvent<AccountKey>).detail;
+      if (!acct) return;
+      setSession((s) =>
+        s && !s.accounts.some((a) => a.address === acct.address)
+          ? { ...s, accounts: [...s.accounts, acct] }
+          : s,
+      );
+    };
+    window.addEventListener(CHANGE_USED_EVENT, onUsed);
+    return () => window.removeEventListener(CHANGE_USED_EVENT, onUsed);
+  }, []);
   const [storageError, setStorageError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -381,12 +423,13 @@ export function Wallet() {
     const newAccounts: AccountKey[] = [];
 
     if (text.split(/\s+/).length >= 12) {
-      const ok = await validateMnemonic(text);
+      const phrase = canonicalMnemonic(text);
+      const ok = await validateMnemonic(phrase);
       if (!ok) throw new Error("Invalid BIP39 mnemonic");
       const existing = updated.extraSeeds ?? [];
-      const entry = { mnemonic: text, label: label?.trim() || `Seed ${existing.length + 2}`, derivedCount: 1 };
+      const entry = { mnemonic: phrase, label: label?.trim() || `Seed ${existing.length + 2}`, derivedCount: 1 };
       updated.extraSeeds = [...existing, entry];
-      const acct = await deriveAccount(text, 0);
+      const acct = await deriveAccount(phrase, 0);
       newAccounts.push({ ...acct, label: `${entry.label} #1` });
     } else {
       const acct = await importWif(text, label?.trim() || undefined);
@@ -893,13 +936,14 @@ function CreateOrImportScreen({
         const v = importValue.trim();
         if (!v) return toast.error("Paste a seed phrase or WIF");
         if (v.split(/\s+/).length >= 12) {
-          const ok = await validateMnemonic(v);
+          const phrase = canonicalMnemonic(v);
+          const ok = await validateMnemonic(phrase);
           if (!ok) {
             toast.error("Invalid BIP39 mnemonic");
             setBusy(false);
             return;
           }
-          payload.mnemonic = v;
+          payload.mnemonic = phrase;
         } else {
           try {
             const acct = await importWif(v);

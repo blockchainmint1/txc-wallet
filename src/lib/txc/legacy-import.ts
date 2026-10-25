@@ -8,6 +8,7 @@
 // We zip wallet-list labels onto the decrypted WIFs by index.
 
 import { decryptLegacyBackup, type LegacyBackupEntry } from "./legacy-backup";
+import { importWif, normalizeTxcAddress } from "./wallet";
 
 const PRIVATE_KEY_LS = "private-key";
 const WALLET_LIST_LS = "wallet-list";
@@ -24,8 +25,37 @@ export interface LegacyImportItem {
   /** "legacy" (P2PKH, type "0") or "segwit" (P2WPKH, type "1"). */
   type: "legacy" | "segwit";
   label?: string;
-  /** Address from wallet-list, if present — purely for display. */
+  /** Address from wallet-list, if present. Used to verify the address type. */
   legacyAddress?: string;
+  /**
+   * True when the old wallet listed an address and neither a legacy (T…) nor a
+   * segwit (txc1…) address from this key matches it — funds may be on a
+   * different address type, so the user must be warned before sweeping.
+   */
+  addressMismatch?: boolean;
+}
+
+/**
+ * The old wallet's "type" flag is ambiguous ("1" was documented as P2SH in one
+ * place and treated as segwit in another). When the old address is known,
+ * derive both candidate addresses and pick whichever actually matches.
+ */
+async function resolveType(
+  wif: string,
+  guess: "legacy" | "segwit",
+  legacyAddress?: string,
+): Promise<{ type: "legacy" | "segwit"; addressMismatch: boolean }> {
+  const want = legacyAddress ? normalizeTxcAddress(legacyAddress) : "";
+  if (!want) return { type: guess, addressMismatch: false };
+  for (const t of ["legacy", "segwit"] as const) {
+    try {
+      const a = await importWif(wif, undefined, t);
+      if (normalizeTxcAddress(a.address) === want) return { type: t, addressMismatch: false };
+    } catch {
+      /* invalid key — fall through */
+    }
+  }
+  return { type: guess, addressMismatch: true };
 }
 
 export function hasLegacyWalletData(): boolean {
@@ -67,15 +97,23 @@ export async function decryptLegacyFromLocalStorage(
   const entries: LegacyBackupEntry[] = await decryptLegacyBackup(blob, password);
   const meta = readLegacyWalletList();
 
-  return entries.map((e, i) => {
-    const m = meta[i] ?? {};
-    return {
-      wif: e.wif,
-      type: e.type === "1" ? "segwit" : "legacy",
-      label: m.name?.trim() || undefined,
-      legacyAddress: m.address,
-    };
-  });
+  return Promise.all(
+    entries.map(async (e, i) => {
+      const m = meta[i] ?? {};
+      const { type, addressMismatch } = await resolveType(
+        e.wif,
+        e.type === "1" ? "segwit" : "legacy",
+        m.address,
+      );
+      return {
+        wif: e.wif,
+        type,
+        label: m.name?.trim() || undefined,
+        legacyAddress: m.address,
+        addressMismatch,
+      };
+    }),
+  );
 }
 
 /** Remove keys the old wallet stored at this origin. Best-effort. */

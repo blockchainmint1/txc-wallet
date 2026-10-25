@@ -93,6 +93,10 @@ export interface AccountKey {
    * group of one). Undefined = legacy/unknown — treated as standalone.
    */
   seedKey?: string;
+  /** 0 = receive branch (default), 1 = change branch. */
+  branch?: 0 | 1;
+  /** True for addresses on another wallet's derivation path (not ours). */
+  foreign?: boolean;
 }
 
 export interface Signer {
@@ -104,6 +108,15 @@ export interface Signer {
 
 export async function generateMnemonic(strength: 128 | 256 = 128): Promise<string> {
   return entropyToMnemonic(randomEntropy(strength / 8));
+}
+
+/**
+ * Standard form of a recovery phrase: lowercase, single spaces. Applied on
+ * import so the seed matches what Electrum/Ledger/Trezor derive from the same
+ * words. Existing stored phrases are NOT rewritten (that would move addresses).
+ */
+export function canonicalMnemonic(mnemonic: string): string {
+  return mnemonic.normalize("NFKD").trim().toLowerCase().split(/\s+/).join(" ");
 }
 
 export async function validateMnemonic(mnemonic: string): Promise<boolean> {
@@ -292,6 +305,8 @@ export async function deriveHdAccountAtBase(
     address,
     type,
     publicKey: pubkey,
+    branch,
+    foreign: true,
     getSigner: async () => ({
       publicKey: pubkey,
       privateKey: child.privateKey!,
@@ -329,6 +344,7 @@ export async function deriveHdAccountAt(
     address,
     type,
     publicKey: pubkey,
+    branch,
     getSigner: async () => ({
       publicKey: pubkey,
       privateKey: child.privateKey!,
@@ -646,10 +662,22 @@ export async function buildAndSignPooled(args: {
   inputs: { account: AccountKey; utxos: { txid: string; vout: number; value: number }[] }[];
   outputs: { address: string; amountSats: number }[];
   changeAddress: string;
+  /**
+   * Optional fresh change account (one of OUR keys on the change branch). When
+   * given, change may go there even though it funded nothing — the key is
+   * checked to really produce changeAddress.
+   */
+  changeAccount?: AccountKey;
   feeRate: number; // sat/vB
 }): Promise<{ hex: string; feeSats: number; totalIn: number }> {
   const { bitcoin } = await getLibs();
-  const { inputs, outputs, changeAddress, feeRate } = args;
+  const { inputs, outputs, changeAddress, changeAccount, feeRate } = args;
+  if (changeAccount) {
+    if (changeAccount.address !== changeAddress) throw new Error("Change account does not match change address");
+    if (addressFor(bitcoin, changeAccount.publicKey, changeAccount.type) !== changeAccount.address) {
+      throw new Error("Change account does not match its key");
+    }
+  }
   if (outputs.length === 0) throw new Error("No outputs");
   const flat = inputs.flatMap((g) => g.utxos.map((u) => ({ ...u, account: g.account })));
   if (flat.length === 0) throw new Error("No UTXOs");
@@ -691,7 +719,7 @@ export async function buildAndSignPooled(args: {
   const totalIn = flat.reduce((s, u) => s + u.value, 0);
   const change = totalIn - sendTotal - fee;
   if (change < 0) throw new Error("Insufficient funds for amount + fee");
-  if (change >= 10_000 && !inputs.some(({ account }) => account.address === changeAddress)) {
+  if (change >= 10_000 && !changeAccount && !inputs.some(({ account }) => account.address === changeAddress)) {
     throw new Error("Unsafe change address: pooled change must return to an input-owning account");
   }
 
