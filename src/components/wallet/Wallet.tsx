@@ -10,12 +10,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, ScanLine, ExternalLink, Trash2, FileSignature, Terminal, KeyRound, ChevronDown, Download, Activity, Gauge, Hash, DollarSign, ArrowDownLeft, ArrowUpRight, Archive, ArchiveRestore, BookUser, Settings, ShieldAlert, ArrowLeftRight, Key, GripVertical } from "lucide-react";
+import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, ScanLine, ExternalLink, Trash2, FileSignature, Terminal, KeyRound, ChevronDown, Download, Activity, Gauge, Hash, DollarSign, ArrowDownLeft, ArrowUpRight, Archive, ArchiveRestore, BookUser, ShieldCheck, Settings, ShieldAlert, ArrowLeftRight, Key, GripVertical } from "lucide-react";
 import { loadOrder, saveOrder, applyOrder } from "@/lib/txc/order";
 
 import { LegacyMigrationCard } from "@/components/wallet/LegacyMigrationCard";
 import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { WatchOnlyDialog } from "@/components/wallet/WatchOnlyDialog";
+import { VaultSignerDialog } from "@/components/wallet/VaultSignerDialog";
 import { MigrationScreen } from "@/components/wallet/MigrationScreen";
 import { hasLegacyWalletData } from "@/lib/txc/legacy-import";
 import { isMigrationDone } from "@/lib/txc/legacy-detect";
@@ -1249,6 +1250,7 @@ function WalletScreen({
   const [sweepOpen, setSweepOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "xpub" | "tokens">("backup");
   const [settingsAddress, setSettingsAddress] = useState<string | undefined>(undefined);
@@ -1589,7 +1591,7 @@ function WalletScreen({
     <>
       <NetworkStatsCard accountCount={accounts.length} importedCount={importedCount} />
       <div className="mb-6 flex items-stretch gap-2">
-        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-5">
+        <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <button
           type="button"
           onClick={() => { setAddType("legacy"); setAddOpen(true); setImportOpen(false); }}
@@ -1629,6 +1631,14 @@ function WalletScreen({
           title="Address book"
         >
           <BookUser className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Address Book</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setVaultOpen(true)}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-dashed border-border bg-muted/20 px-2 py-1.5 text-xs font-medium text-muted-foreground transition hover:border-foreground/40 hover:bg-muted/40 hover:text-foreground"
+          title="Sign payments offline with HME Vault by QR"
+        >
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">Add Vault</span>
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -1726,6 +1736,7 @@ function WalletScreen({
         ownLabelByAddress={ownLabelByAddress}
       />
       <WatchOnlyDialog open={watchOpen} onOpenChange={setWatchOpen} />
+      <VaultSignerDialog open={vaultOpen} onOpenChange={setVaultOpen} />
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
