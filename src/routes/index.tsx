@@ -18,6 +18,14 @@ export const Route = createFileRoute("/")({
         content:
           "Non-custodial TEXITcoin (TXC) wallet — create, import, send, and receive directly in your browser.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "TEXITcoin Wallet" },
+      {
+        name: "twitter:description",
+        content:
+          "Non-custodial TEXITcoin (TXC) wallet — create, import, send, and receive directly in your browser.",
+      },
     ],
   }),
   component: IndexRoute,
