@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ComponentType } from "react";
 import type { Scanner as CameraScanner } from "@yudiel/react-qr-scanner";
 import { toast } from "sonner";
 
@@ -27,18 +27,24 @@ function loadReader() {
 export function Scanner(props: ScannerProps) {
   const [Reader, setReader] = useState<ComponentType<ScannerProps> | null>(null);
   const [error, setError] = useState("");
+  const onErrorRef = useRef(props.onError);
+  useEffect(() => { onErrorRef.current = props.onError; }, [props.onError]);
   useEffect(() => {
     let cancelled = false;
     loadReader().then((reader) => {
       if (!cancelled) setReader(() => reader);
     }).catch((cause: unknown) => {
-      if (!cancelled) setError(cause instanceof Error ? cause.message : "Couldn't start QR reader");
+      if (!cancelled) {
+        const message = "Couldn't load the QR reader. Close and reopen the scanner to retry.";
+        setError(message);
+        onErrorRef.current?.({ kind: "unknown", message, cause });
+      }
     });
     return () => { cancelled = true; };
   }, []);
 
   if (!Reader) return (
-    <div className="flex aspect-square items-center justify-center bg-muted text-sm text-muted-foreground" role="status">
+    <div className="flex aspect-square items-center justify-center bg-muted p-4 text-sm text-muted-foreground" role="status">
       {error || "Starting QR reader…"}
     </div>
   );
