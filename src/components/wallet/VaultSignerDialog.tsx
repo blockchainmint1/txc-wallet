@@ -156,7 +156,7 @@ export function CyclingQr({ text }: { text: string }) {
   );
 }
 
-export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function VaultSignerDialog({ open, onOpenChange, initialStep = "home" }: { open: boolean; onOpenChange: (o: boolean) => void; initialStep?: "home" | "pair" }) {
   const [pairings, setPairings] = useState<VaultPairing[]>([]);
   const [active, setActive] = useState<VaultPairing | null>(null);
   const [addrs, setAddrs] = useState<VaultAddress[] | null>(null);
@@ -176,10 +176,10 @@ export function VaultSignerDialog({ open, onOpenChange }: { open: boolean; onOpe
   useEffect(() => {
     if (open) {
       setPairings(loadPairings());
-      setStep("home");
+      setStep(initialStep);
       setErr("");
     }
-  }, [open]);
+  }, [open, initialStep]);
 
   const scan = async (p: VaultPairing) => {
     setActive(p);
