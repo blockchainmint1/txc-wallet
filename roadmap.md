@@ -11,6 +11,11 @@
 - [x] Shared QR-only reader and visible errors across every scanner
 - [x] Verify camera pairing, multipart capture, and decoder failure handling
 
+## Publish + leftover table lockdown
+- [x] Auditor approved; publishing requested to wallet.texitcoin.org (serves HTTP 200, correct title)
+- [x] Closed public reads on retired omni_txs / omni_sync_state (tables kept, access rules removed)
+- [x] Re-scanned: no security issues found by basic checks
+
 ## Affiliate tracking (honest.money) — DONE
 - [x] Referral snippet (hm.js) in page head — verified: ref saved, visit counted
 - [x] CSP allows honest.money script + visit ping
