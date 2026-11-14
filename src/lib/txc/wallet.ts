@@ -7,6 +7,7 @@ import bs58check from "bs58check";
 
 import { BIP39_ENGLISH_WORDLIST } from "./bip39-wordlist";
 import { TXC_BIP84_BASE, TXC_DERIVATION_BASE, TXC_NETWORK } from "./network";
+import { parseExactPath, type PublicPathBrowser } from "./derivation-path";
 
 export type AddressType = "legacy" | "segwit";
 
@@ -280,6 +281,39 @@ export async function deriveHdAddressAtBase(
   const root = BIP32.fromSeed(seed, TXC_NETWORK);
   const child = root.derivePath(`${accountBase}/${branch}/${index}`);
   return addressFor(bitcoin, child.publicKey, type);
+}
+
+/** Read-only exact-path inspection. Never returns a private key or signing-capable account. */
+export async function browseDerivationPath(
+  mnemonic: string,
+  value: string,
+  type: AddressType,
+): Promise<PublicPathBrowser> {
+  const parsed = parseExactPath(value);
+  const { bitcoin, BIP32 } = await getLibs();
+  const seed = mnemonicToSeed(mnemonic);
+  try {
+    const root = BIP32.fromSeed(seed, TXC_NETWORK);
+    const parent = parsed.parent === "m" ? root : root.derivePath(parsed.parent);
+    const child = parsed.hardened ? parent.deriveHardened(parsed.index) : parent.derive(parsed.index);
+    const result = { path: parsed.path, index: parsed.index, address: addressFor(bitcoin, child.publicKey, type) };
+    if (parsed.hardened) return result;
+    const publicParent = parent.neutered();
+    return {
+      ...result,
+      at: (index) => {
+        if (!Number.isInteger(index) || index < 0 || index > 2147483647) {
+          throw new Error("Address index is out of range.");
+        }
+        return {
+          path: `${parsed.parent}/${index}`,
+          address: addressFor(bitcoin, publicParent.derive(index).publicKey, type),
+        };
+      },
+    };
+  } finally {
+    seed.fill(0);
+  }
 }
 
 /** Signing-capable counterpart of deriveHdAddressAtBase(). */

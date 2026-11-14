@@ -18,13 +18,14 @@ import {
   registerChangeLookahead,
 } from "@/lib/txc/change";
 import { Toaster } from "@/components/ui/sonner";
-import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, ScanLine, ExternalLink, Trash2, FileSignature, Terminal, KeyRound, ChevronDown, Download, Activity, Gauge, Hash, DollarSign, ArrowDownLeft, ArrowUpRight, Archive, ArchiveRestore, BookUser, ShieldCheck, Settings, ShieldAlert, ArrowLeftRight, Key, GripVertical } from "lucide-react";
+import { Copy, Eye, EyeOff, Loader2, LogOut, Plus, QrCode, RefreshCw, Send, ScanLine, ExternalLink, Trash2, FileSignature, Terminal, KeyRound, ChevronDown, Download, Activity, Gauge, Hash, DollarSign, ArrowDownLeft, ArrowUpRight, Archive, ArchiveRestore, BookUser, ShieldCheck, Settings, ShieldAlert, ArrowLeftRight, Key, GripVertical, Search } from "lucide-react";
 import { loadOrder, saveOrder, applyOrder } from "@/lib/txc/order";
 
 import { LegacyMigrationCard } from "@/components/wallet/LegacyMigrationCard";
 import { QrScanButton } from "@/components/wallet/QrScanButton";
 import { WatchOnlyDialog } from "@/components/wallet/WatchOnlyDialog";
 import { VaultSignerDialog } from "@/components/wallet/VaultSignerDialog";
+import { DerivationPathDialog, type BrowsePath } from "@/components/wallet/DerivationPathDialog";
 import { MigrationScreen } from "@/components/wallet/MigrationScreen";
 import { InstallButton } from "@/components/wallet/InstallButton";
 import { hasLegacyWalletData } from "@/lib/txc/legacy-import";
@@ -53,6 +54,7 @@ import {
   deriveHdAccountAt,
   deriveHdAccountAtBase,
   deriveSeedXpubs,
+  browseDerivationPath,
   importWif,
   validateTxcAddress,
   normalizeTxcAddress,
@@ -559,6 +561,29 @@ export function Wallet() {
     }
   };
 
+  const browsePath: BrowsePath = async (password, seedKey, path, type) => {
+    if (remainingLockMs() > 0) throw new Error(`Too many attempts — wait ${Math.ceil(remainingLockMs() / 1000)}s`);
+    const blob = loadVault();
+    if (!blob) throw new Error("Wallet missing");
+    let payload: VaultPayload;
+    try {
+      payload = await decryptJson<VaultPayload>(blob, password);
+    } catch {
+      recordFailure();
+      throw new Error("Wrong password");
+    }
+    recordSuccess();
+    try {
+      const extraIndex = /^extra:\d+$/.test(seedKey) ? Number(seedKey.slice(6)) : -1;
+      const mnemonic = seedKey === "primary" ? payload.mnemonic : payload.extraSeeds?.[extraIndex]?.mnemonic;
+      if (!mnemonic) throw new Error("Select a wallet with recovery words; imported single keys have no derivation path.");
+      return await browseDerivationPath(mnemonic, path, type);
+    } finally {
+      payload.mnemonic = undefined;
+      payload.extraSeeds = undefined;
+    }
+  };
+
   // Rename an account label (browser-local storage).
   const renameAccount = (address: string, newLabel: string) => {
     saveLabel(address, newLabel);
@@ -761,6 +786,7 @@ export function Wallet() {
             onDownloadBackup={downloadBackup}
             onRevealWif={revealWif}
             onRevealXpubs={revealXpubs}
+            onBrowsePath={browsePath}
             onRenameAccount={renameAccount}
             onRenameWallet={renameWallet}
             onScanHd={scanHd}
@@ -1297,6 +1323,7 @@ function WalletScreen({
   onDownloadBackup,
   onRevealWif,
   onRevealXpubs,
+  onBrowsePath,
   onRenameAccount,
   onRenameWallet,
   onScanHd,
@@ -1309,6 +1336,7 @@ function WalletScreen({
   onDownloadBackup: () => void;
   onRevealWif: (passphrase: string, address: string) => Promise<string>;
   onRevealXpubs: (passphrase: string) => Promise<{ label: string; legacy: string; segwit: string }[]>;
+  onBrowsePath: BrowsePath;
   onRenameAccount: (address: string, newLabel: string) => void;
   onRenameWallet: (seedKey: string, name: string) => void;
   onScanHd: (passphrase: string) => Promise<HdScanSummary>;
@@ -1356,6 +1384,7 @@ function WalletScreen({
   const [watchOpen, setWatchOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pathOpen, setPathOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<"backup" | "passphrase" | "reveal" | "xpub" | "tokens">("backup");
   const [settingsAddress, setSettingsAddress] = useState<string | undefined>(undefined);
   const [renamingAddress, setRenamingAddress] = useState<string | null>(null);
@@ -1380,6 +1409,15 @@ function WalletScreen({
   const [dragOverAddr, setDragOverAddr] = useState<string | null>(null);
 
   const orderedAccounts = useMemo(() => applyOrder(accounts, order), [accounts, order]);
+  const pathSeeds = useMemo(() => {
+    const names = loadWalletNames();
+    const seeds = new Map<string, string>();
+    for (const account of accounts) {
+      if (!account.seedKey || account.seedKey.startsWith("wif:")) continue;
+      if (!seeds.has(account.seedKey)) seeds.set(account.seedKey, names[account.seedKey] ?? (account.seedKey === "primary" ? "Primary Wallet" : account.label.replace(/\s+(sw)?#\d+$/, "")));
+    }
+    return [...seeds].map(([key, label]) => ({ key, label }));
+  }, [accounts]);
 
   // "Show individual HD addresses" toggle. Off = aggregate HD rows per seed.
   const [showIndividualHd, setShowIndividualHd] = useState<boolean>(() => loadShowIndividualHd());
@@ -1694,7 +1732,7 @@ function WalletScreen({
   return (
     <>
       <NetworkStatsCard accountCount={accounts.length} importedCount={importedCount} />
-      <div className="mb-6 flex items-stretch gap-2">
+      <div className="mb-6 flex flex-wrap items-stretch gap-2">
         <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <button
           type="button"
@@ -1746,6 +1784,7 @@ function WalletScreen({
         </button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {pathSeeds.length > 0 && <Button size="sm" variant="ghost" aria-label="Browse derivation path" title="Browse derivation path" onClick={() => setPathOpen(true)}><Search className="h-4 w-4" /></Button>}
           {hasMnemonic && (
             <Button size="sm" variant="ghost" title="Scan HD addresses — find every address ever used on this seed" onClick={() => { setHdScanResult(null); setHdScanOpen(true); }}>
               <RefreshCw className="h-4 w-4" />
@@ -1841,6 +1880,7 @@ function WalletScreen({
       />
       <WatchOnlyDialog open={watchOpen} onOpenChange={setWatchOpen} />
       <VaultSignerDialog open={vaultOpen} onOpenChange={setVaultOpen} />
+      <DerivationPathDialog open={pathOpen} onOpenChange={setPathOpen} seeds={pathSeeds} initialSeed={active?.seedKey} onBrowse={onBrowsePath} />
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}

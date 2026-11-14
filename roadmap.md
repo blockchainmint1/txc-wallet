@@ -1,5 +1,10 @@
 # Roadmap
 
+## Exact derivation-path browser
+- [x] Password-gated exact path lookup and public-only sibling navigation
+- [x] Address, explorer link, confirmed/pending TXC and transaction counts
+- [x] Verify tests and desktop/mobile flow; provide auditor handoff
+
 ## Auditor QR recommendations
 - [x] Same-origin pinned decoder, no source WASM import or relaxed CSP
 - [x] Wait for decoder readiness before opening any camera
