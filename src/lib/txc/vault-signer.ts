@@ -8,6 +8,7 @@
 //  - Vault returns raw signed tx hex (no 0x) which we broadcast.
 // Only public keys are stored here — no private keys ever.
 import { TXC_COIN_TYPE, TXC_NETWORK } from "./network";
+import { checkedParent } from "./wallet";
 
 const KEY = "txc-wallet-hmvault-v1";
 export const GAP = 10;
@@ -229,7 +230,7 @@ export async function buildVaultPsbt(args: {
       });
     } else {
       const hex = await esplora.txHex(u.txid);
-      psbt.addInput({ hash: u.txid, index: u.vout, nonWitnessUtxo: hexToBytes(hex), bip32Derivation });
+      psbt.addInput({ hash: u.txid, index: u.vout, nonWitnessUtxo: checkedParent(bitcoin, hex, u), bip32Derivation });
     }
   }
   psbt.addOutput({ address: to, value: BigInt(amount) });
@@ -393,7 +394,7 @@ export async function buildVaultTokenBatch(args: {
 
   const psbt = new bitcoin.Psbt({ network: TXC_NETWORK });
   for (const i of inputs)
-    psbt.addInput({ hash: i.txid, index: i.vout, nonWitnessUtxo: hexToBytes(i.hex), bip32Derivation: deriv });
+    psbt.addInput({ hash: i.txid, index: i.vout, nonWitnessUtxo: checkedParent(bitcoin, i.hex, i), bip32Derivation: deriv });
   for (const r of recipients) psbt.addOutput({ address: r.address, value: BigInt(VAULT_DUST) });
   const scripts =
     recipients.length === 1

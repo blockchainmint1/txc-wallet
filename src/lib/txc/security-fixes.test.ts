@@ -29,3 +29,17 @@ describe("fresh change address", () => {
     expect(pickChangeAccount("primary", "legacy")?.index).toBe(1);
   });
 });
+
+describe("old-style coin amounts", () => {
+  it("refuses a coin whose reported amount differs from the blockchain record", async () => {
+    const { checkedParent } = await import("./wallet");
+    const bitcoin = await import("bitcoinjs-lib");
+    const parent = new bitcoin.Transaction();
+    parent.addInput(new Uint8Array(32).fill(7), 0);
+    parent.addOutput(new Uint8Array([0x6a]), 5_000_000n);
+    const txid = parent.getId();
+    expect(() => checkedParent(bitcoin, parent.toHex(), { txid, vout: 0, value: 100_000 })).toThrow(/does not match/);
+    expect(() => checkedParent(bitcoin, parent.toHex(), { txid, vout: 3, value: 5_000_000 })).toThrow(/does not match/);
+    expect(checkedParent(bitcoin, parent.toHex(), { txid, vout: 0, value: 5_000_000 }).length).toBeGreaterThan(10);
+  });
+});
